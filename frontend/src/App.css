@@ -1,0 +1,136 @@
+main {
+  max-width: 900px;
+  margin: 50px auto;
+  padding: 24px;
+}
+
+h1 {
+  color: #12695c;
+}
+
+form,
+section {
+  margin-top: 24px;
+  padding: 24px;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #dde3eb;
+}
+
+label {
+  display: block;
+  margin-bottom: 12px;
+  font-weight: bold;
+}
+
+input {
+  display: block;
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+button {
+  padding: 12px 22px;
+  border: none;
+  border-radius: 8px;
+  background: #12695c;
+  color: white;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.erro {
+  color: #b42318;
+}
+
+details {
+  padding: 14px 0;
+  border-top: 1px solid #dde3eb;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  line-height: 1.6;
+}
+
+main {
+  max-width: 1400px;
+}
+
+select {
+  display: block;
+  width: 100%;
+  max-width: 250px;
+  padding: 10px;
+  margin-bottom: 16px;
+  font: inherit;
+}
+
+.comparacao {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.comparacao section {
+  min-width: 0;
+}
+
+.comparacao pre {
+  max-height: 650px;
+  overflow-y: auto;
+}
+
+.aviso {
+  padding: 12px;
+  border-radius: 8px;
+  background: #fff3cd;
+  color: #664d03;
+}
+
+@media (max-width: 800px) {
+  .comparacao {
+    grid-template-columns: 1fr;
+  }
+}
+
+.botao-totais {
+  margin-left: 12px;
+  background: #2457a7;
+}
+
+.campos-totais {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.campos-totais input {
+  padding: 12px;
+  border: 1px solid #b8c4d4;
+  border-radius: 8px;
+  background: #fff;
+  color: #172b4d;
+}
+
+@media (max-width: 800px) {
+  .campos-totais {
+    grid-template-columns: 1fr;
+  }
+
+  .botao-totais {
+    margin: 12px 0 0;
+  }
+}
