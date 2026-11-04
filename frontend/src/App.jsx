@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import './App.css'
+import Execucao from './Execucao'
 
 
 function GraficoOrcamento({ totais }) {
@@ -154,6 +155,8 @@ function prepararImportacao(projeto, documento, hashPdf) {
 }
 
 function App() {
+  const [animacoes, setAnimacoes] = useState(true)
+  const [modo, setModo] = useState('orcamento')
   const [configPreparacao, setConfigPreparacao] = useState({ ano: '', totais: '5', receitas: '8', despesas: '15' })
   const [preparacao, setPreparacao] = useState(null)
   const [hashPdf, setHashPdf] = useState('')
@@ -403,6 +406,7 @@ function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          animacoes,
           receitas: prepararGrupo(categorias.receitas),
           despesas: prepararGrupo(categorias.despesas),
           entidade: totais.dados.entidade ?? '',
@@ -690,7 +694,7 @@ function App() {
         </button>
       </form>
 
-      {documento && (
+      {documento && modo === 'orcamento' && (
         <section>
           <h2>Preparar apresentação</h2>
           <p>Confirme o ano e as páginas. A aplicação extrai os dados e verifica as somas por etapas.</p>
@@ -727,7 +731,7 @@ function App() {
         </section>
       )}
 
-      <section>
+      {modo === 'orcamento' && <section>
         <h2>Reabrir trabalho guardado</h2>
         <p>Primeiro carregue o PDF original. Depois selecione o JSON descarregado anteriormente.</p>
         <label htmlFor="projeto-json">Projeto ContasClaras (.json)</label>
@@ -735,7 +739,7 @@ function App() {
           disabled={!documento || Boolean(ocupado)} onChange={importarProjeto} />
         {ocupado === 'importacao' && <p role="status">A reabrir projeto...</p>}
         {mensagemProjeto && <p role="status" className="aviso">{mensagemProjeto}</p>}
-      </section>
+      </section>}
 
       {erro && (
         <p role="alert" className="erro">
@@ -743,6 +747,18 @@ function App() {
         </p>
       )}
 
+      {documento && <section>
+        <label>Tipo de análise
+          <select value={modo} disabled={Boolean(ocupado)} onChange={(e) => setModo(e.target.value)}>
+            <option value="orcamento">Orçamento Inicial</option>
+            <option value="execucao">Execução orçamental</option>
+          </select>
+        </label>
+        <p>A seleção escolhe o percurso de revisão; confirme o tipo no próprio PDF.</p>
+      </section>}
+      {documento && <div hidden={modo !== 'execucao'}>
+        <Execucao key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />
+      </div>}
       {documento && (
         <>
           <section>
@@ -784,7 +800,7 @@ function App() {
                 : 'Analisar com IA'}
             </button>
 
-            <button
+            {modo === 'orcamento' && <button
               type="button"
               className="botao-totais"
               onClick={extrairTotais}
@@ -795,15 +811,15 @@ function App() {
               {ocupado === 'totais'
                 ? 'A extrair totais...'
                 : 'Extrair totais'}
-            </button>
+            </button>}
 
-            <div style={{ marginTop: 16 }}>
+            {modo === 'orcamento' && <div style={{ marginTop: 16 }}>
               <button type="button" disabled={Boolean(ocupado) || !paginaAtual?.texto.trim()} onClick={() => extrairCategorias('receitas')}>Extrair categorias de receitas</button>{' '}
               <button type="button" disabled={Boolean(ocupado) || !paginaAtual?.texto.trim()} onClick={() => extrairCategorias('despesas')}>Extrair categorias de despesas</button>
               {erro && <p role="alert" className="erro">{erro}</p>}
               <p>No PDF de exemplo: receitas na página 8 e despesas na página 15. Os totais mantêm-se ao mudar de página.</p>
               {(ocupado === 'receitas' || ocupado === 'despesas') && <p role="status">A extrair categorias de {ocupado}...</p>}
-            </div>
+            </div>}
 
             {ocupado === 'analise' && (
               <p role="status">
@@ -849,7 +865,7 @@ function App() {
         </>
       )}
 
-      {totais && (
+      {modo === 'orcamento' && totais && (
         <section>
           <h2>Revisão dos totais</h2>
           <button type="button" onClick={descarregarDados} disabled={Boolean(ocupado) || !hashPdf}>
@@ -969,12 +985,14 @@ function App() {
               >
                 {ocupado === 'powerpoint' ? 'A gerar PowerPoint...' : 'Descarregar PowerPoint'}
               </button>
+              <label className="confirmacao-execucao"><input type="checkbox" disabled={Boolean(ocupado)} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves no PowerPoint</label>
+              <p>Estilo visual com cores, números em destaque e gráficos editáveis.</p>
               <p>Exportação: quatro diapositivos sem categorias, ou seis com receitas e despesas cujas somas coincidam. Confirme os dados no PDF.</p>
             </div>
           )}
         </section>
       )}
-      {['receitas', 'despesas'].map((tipo) => (
+      {modo === 'orcamento' && ['receitas', 'despesas'].map((tipo) => (
         <RevisaoCategorias key={tipo} tipo={tipo} grupo={categorias[tipo]} ocupado={ocupado} erro={erro}
           alterar={(campo, valor, i) => editarCategoria(tipo, campo, valor, i)}
           adicionar={() => mudarLinhas(tipo)} remover={(i) => mudarLinhas(tipo, i)}

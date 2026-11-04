@@ -134,3 +134,12 @@ select {
     margin: 12px 0 0;
   }
 }
+.grafico-execucao { margin: 24px 0; padding: 20px; background: #f7f9fc; }
+.linha-grafico-execucao { margin: 20px 0; }
+.linha-grafico-execucao p { margin: 8px 0 4px; }
+.escala-execucao { height: 20px; background: #e5eaf1; }
+.escala-execucao > div { height: 100%; }
+textarea { width: 100%; font: inherit; }
+fieldset { margin: 20px 0; border: 1px solid #b8c4d4; padding: 16px; }
+.confirmacao-execucao { display: flex; gap: 12px; align-items: flex-start; margin-top: 24px; }
+.confirmacao-execucao input { width: auto; margin: 4px 0 0; }

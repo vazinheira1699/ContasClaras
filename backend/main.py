@@ -65,7 +65,7 @@ async def ler_pdf(ficheiro: UploadFile = File(...)):
 @app.post("/testar-ia")
 async def testar_ia():
     pedido = {
-        "model": "qwen3:8b",
+        "model": "qwen3:14b",
         "stream": False,
         "think": False,
         "messages": [
@@ -617,6 +617,7 @@ async def extrair_categorias(ficheiro: UploadFile = File(...), pagina: int = 8,
 
 
 class PedidoPowerPoint(ValoresParaValidar):
+    animacoes: bool = True
     receitas: CategoriasRevistas | None = None
     despesas: CategoriasRevistas | None = None
     entidade: str = Field(min_length=1, max_length=140)
@@ -702,10 +703,10 @@ def construir_powerpoint(pedido: PedidoPowerPoint) -> bytes:
         f"Para {pedido.ano}, a receita total prevista é de {formatar_decimal(receita)} euros "
         f"e a despesa total prevista é de {formatar_decimal(despesa)} euros. "
         + frase_saldo + " A igualdade dos totais não permite concluir que não existe dívida.")
-    texto(s, "Receita total prevista", 0.65, 1.65, 12, 0.5, 22)
-    texto(s, f"{formatar_decimal(receita)} €", 0.65, 2.2, 12, 0.8, 40, verde)
-    texto(s, "Despesa total prevista", 0.65, 3.3, 12, 0.5, 22)
-    texto(s, f"{formatar_decimal(despesa)} €", 0.65, 3.85, 12, 0.8, 40, verde)
+    texto(s, "Receita total\nprevista", 0.65, 2.0, 5.6, 1.1, 28)
+    texto(s, f"{formatar_decimal(receita)} €", 0.65, 3.4, 5.6, 0.9, 40, verde)
+    texto(s, "Despesa total\nprevista", 7.0, 2.0, 5.6, 1.1, 28)
+    texto(s, f"{formatar_decimal(despesa)} €", 7.0, 3.4, 5.6, 0.9, 40, verde)
     texto(s, frase_saldo, 0.65, 5.2, 12, 1.1, 23)
 
     variacao = calculos["variacao_calculada"]
@@ -801,6 +802,8 @@ def construir_powerpoint(pedido: PedidoPowerPoint) -> bytes:
         prs.slides._sldIdLst.remove(slide_fontes_id)
         prs.slides._sldIdLst.append(slide_fontes_id)
 
+    from powerpoint_estilo import aplicar_estilo_visual
+    aplicar_estilo_visual(prs, pedido.animacoes)
     ficheiro = BytesIO()
     prs.save(ficheiro)
     return ficheiro.getvalue()
@@ -814,3 +817,8 @@ def gerar_powerpoint(pedido: PedidoPowerPoint):
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         headers={"Content-Disposition": f'attachment; filename="ContasClaras-{pedido.ano}.pptx"'}
     )
+
+
+# Rotas adicionais; os contratos de orçamento inicial mantêm-se.
+from execucao import criar_rotas
+criar_rotas(app, ler_pdf, converter_montante, formatar_decimal)

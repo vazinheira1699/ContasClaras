@@ -1,6 +1,6 @@
 # ContasClaras — contexto para continuar no Codex
 
-Atualizado em 30 de outubro de 2026.
+Atualizado em 4 de novembro de 2026.
 
 ## Objetivo
 
@@ -189,3 +189,97 @@ O utilizador está a aprender e prefere instruções curtas, por etapas. No VS C
 Antes de alterações, verificar estado Git. Preservar trabalho não commitado. Não eliminar .venv, node_modules ou código sem necessidade. Não publicar, fazer push, instalar serviços pagos ou trocar fornecedor/modelo por iniciativa própria. Manter chaves e documentos de teste fora dos commits por defeito.
 
 Este documento comunica contexto. A primeira tarefa no editor será de inspeção, sem alterações; implementar quando o utilizador der essa instrução.
+
+
+## Implementação de 3 de novembro — primeira etapa de execução
+
+- Git foi inicializado e a versão inicial enviada à branch main. Verificar sempre o estado atual antes de editar; esta etapa não cria commit nem push.
+- backend/execucao.py acrescenta POST /extrair-execucao (multipart; parâmetro paginas separado por vírgulas) e POST /validar-execucao (JSON). Os contratos de Orçamento Inicial continuam inalterados.
+- Extração de até oito páginas com texto; limite conjunto de 24 000 caracteres. Modelo local qwen3:14b, contexto de 16 384 tokens e timeout de 300 segundos. A chamada /testar-ia foi uniformizada para qwen3:14b.
+- O resumo distingue oito montantes: receita prevista e cobrada sem saldo, saldo anterior, totais previstos e cobrados incluindo saldo, dotações, despesa paga e saldo de execução. Data e entidade têm fontes; cada montante tem página e excerto.
+- A extração confere a presença textual das evidências, da entidade, da data e dos montantes. Isto não certifica a interpretação da coluna ou o âmbito; é obrigatória a revisão humana.
+- A validação calcula duas relações de totais com saldo, a composição do saldo de execução e três taxas com numeradores e denominadores explícitos. Ausência não equivale a zero; saldo de execução negativo é permitido. Não verifica categorias nesta etapa.
+- frontend/src/Execucao.jsx acrescenta o modo Execução orçamental, com páginas selecionáveis, revisão, fontes editáveis dos montantes e guardar/reabrir projeto. O estado dos dois modos é separado e é limpo ao carregar outro PDF.
+- JSON de execução usa versão 4, modo execucao e SHA-256 do PDF. Tem importação própria; descarta verificações e exige recalcular. O modo Orçamento Inicial continua a guardar versão 3 e a ler versões 1–3.
+- A pasta real de documentos é documentos-teste (com hífen), ignorada pelo Git.
+- Na primeira etapa, categorias, gráficos e PowerPoint de execução ficaram pendentes. A segunda etapa abaixo acrescenta estas funcionalidades. O PowerPoint de Orçamento Inicial mantém o funcionamento de quatro/seis diapositivos.
+
+Verificações desta etapa:
+
+```bash
+cd backend
+.venv/bin/python -B -m unittest -v
+cd ../frontend
+node --test src/execucaoProjeto.test.js
+npm run lint
+npm run build
+```
+
+Os testes cobrem os valores de referência de Sousel, ausência versus zero, bases percentuais, formato monetário, fontes, extração multipágina com resposta simulada, JSON associado ao PDF e regressão do orçamento inicial/PowerPoint. O teste que lê o PDF privado é omitido se este não estiver disponível. Não guardar PDFs nos commits.
+
+O acesso inicial ao Ollama foi bloqueado pelo sandbox (Operation not permitted), não por ausência do serviço. Com execução autorizada fora da restrição, foi confirmada a presença de qwen3:14b e foram realizadas chamadas reais. Falta rever no navegador a associação entre campos, colunas e excertos. Os valores de referência existem apenas nos testes e neste contexto, nunca no código de produção.
+
+
+### Correções após teste real com Ollama
+
+- A IA devolve por vezes ponto decimal (263012.30). Apenas na saída da IA, números sem separadores de milhares e com exatamente duas casas após um único ponto são adaptados para vírgula. A conversão é registada nas observações e o valor continua sujeito à conferência com a evidência. A revisão manual mantém as regras portuguesas existentes.
+- A comparação de montantes preserva limites entre linhas/colunas; não remove espaços globalmente do excerto. Distingue sinais, números maiores e percentagens.
+- A IA pode omitir colunas intermédias ao citar uma linha. Só se recupera o trecho original quando há um único rótulo literal seguido do montante literal na mesma página, separados por até 200 caracteres exclusivamente numéricos/símbolos. Não se atravessam outros rótulos. O excerto substituto vem diretamente do PDF e a recuperação fica registada. Depois aplica-se a conferência normal de valor e fonte. Isto não certifica a escolha da coluna: continua necessária revisão humana.
+- Erros de evidência indicam agora o campo e a página.
+
+Teste real concluído com qwen3:14b local após estas correções: entidade Freguesia de Sousel, data 2026-08-31, os oito montantes e as páginas de origem coincidiram com a referência. As três relações de totais/saldo tiveram diferença zero; taxas calculadas 55,08%, 67,49% e 41,06%. Isto confirma esta execução do resumo; não substitui revisão humana nem garante todas as respostas futuras do modelo. A suite do backend passou 15 testes.
+
+
+## Segunda etapa — capítulos, gráficos e PowerPoint de execução
+
+Implementada em 3 de novembro de 2026, mantendo o trabalho local ainda sem commit. Não houve commit nem push nesta etapa.
+
+- backend/execucao_categorias.py: POST /extrair-capitulos-execucao (ficheiro multipart; tipo receitas/despesas; paginas separadas por vírgulas; data_esperada obrigatória), POST /validar-capitulos-execucao (resumo + grupo em JSON).
+- Os capítulos têm código, designação original, previsto e executado (cobrado/pago), página e excerto com ambas as colunas. Entidade e data são conferidas com o resumo. As fontes são verificadas no texto original do PDF, reutilizando as proteções do resumo.
+- Nos mapas com códigos de capítulo de dez algarismos, a aplicação identifica os códigos existentes e exige ao qwen3:14b uma entrada por código. Os montantes e designações continuam a ser extraídos pela IA, sem valores de Sousel fixos no código de produção. A completude é também conferida antes da exportação, incluindo capítulos zero. Noutros formatos de código mantém-se a extração genérica com conferência das somas e revisão humana.
+- O texto do gráfico repetido é retirado da entrada da IA quando há um cabeçalho Código/Descrição único. A fonte de verificação continua a ser a página completa. As páginas são selecionáveis; 2 para receitas e 4 para despesas são sugestões específicas de Sousel.
+- Linhas artificiais da IA inteiramente preenchidas com a palavra null e código zero são descartadas com aviso. Um valor ausente num capítulo real mantém-se ausente e bloqueia a validação; não passa a zero. A linha de saldo anterior fica excluída do grupo de receitas e continua separada no resumo.
+- A IA pode omitir a fonte da entidade/data apesar de devolver esses campos corretamente. A aplicação só recupera uma fonte diretamente da página se existir uma linha literal correspondente; nunca inventa a data ou a entidade.
+- Validação das duas somas de cada grupo com Decimal, recusa duplicados por código/designação, capítulos de outro período/entidade e saldo anterior nas receitas do período. Somar corretamente continua a não certificar a coluna escolhida.
+- frontend/src/CategoriasExecucao.jsx e GraficoExecucao.jsx: revisão, adicionar/remover capítulos, fontes editáveis e comparação previsto/executado com escala comum desde zero. Edições invalidam as verificações dependentes e a confirmação de revisão; mudar entidade ou data limpa os capítulos extraídos para o contexto anterior.
+- JSON de execução passa a versão 5, incluindo categorias e códigos da tabela. Continua a ler versão 4 sem capítulos e descarta verificações antigas nas duas versões. O modo Orçamento Inicial mantém os seus contratos e JSON versões 1–3.
+- backend/execucao_powerpoint.py: POST /gerar-powerpoint-execucao gera seis diapositivos editáveis: identificação/período; visão geral; receitas; despesas; composição do saldo; fontes/limites. Pode incluir só os totais ou ambos os grupos de capítulos. Se existirem capítulos, as quatro somas têm de coincidir. O servidor recalcula sempre as verificações; a revisão humana tem confirmação explícita na interface.
+- Mantida a biblioteca python-pptx da aplicação existente. Gráficos e tabelas são nativos/editáveis; fontes e excertos completos ficam nas notas. Quando há mais de seis capítulos, os cinco de maior valor executado são apresentados separadamente e os restantes agregados; os capítulos completos e a composição do agregado ficam nas notas.
+
+Verificações concluídas nesta etapa:
+
+- 26 testes do backend e seis testes JavaScript, lint e build do frontend.
+- Teste real com Ollama local: oito capítulos de receitas e cinco de despesas; previsto 263 012,30; cobrado 144 862,48; dotações 363 383,35; pago 149 218,17. As quatro somas coincidiram com o resumo, com diferença zero.
+- PowerPoint temporário aberto e inspecionado no Microsoft PowerPoint: tabelas de receitas/despesas, gráficos e fontes legíveis. Verificação estrutural de seis diapositivos, dois gráficos editáveis, duas tabelas e notas completas. Também foi gerado um PPTX com os capítulos reais do Ollama.
+- No navegador local foi testada a importação do JSON com capítulos reais, recálculo de totais e das quatro somas, gráficos, exportação bloqueada antes da revisão, disponibilização após confirmação e invalidação automática após uma edição de um cêntimo (valor de teste restaurado).
+- Regressão automática do modo Orçamento Inicial, incluindo geração de quatro/seis diapositivos e bloqueio de categorias cuja soma não coincide.
+
+Para experimentar: reiniciar o backend, carregar Sousel e o projeto JSON guardado ou voltar a extrair o resumo; escolher Execução orçamental; extrair receitas na página 2 e despesas na 4; rever, verificar ambas as somas, confirmar a revisão e descarregar o PowerPoint. As chamadas ao modelo local podem demorar alguns minutos.
+
+Próximas melhorias: conferir sistematicamente o resumo com os mapas detalhados (receitas 10–13, despesas 15–19); generalizar deteção de páginas/tabelas e suportar PDFs sem texto com OCR. Estas melhorias não foram implementadas nesta etapa.
+
+
+### Ajuste da confirmação de revisão — 4 de novembro
+
+A caixa «Confirmei no PDF…» passou a registar a revisão humana independentemente do estado dos cálculos; só fica desativada enquanto há uma operação em curso. Assinalá-la não desbloqueia por si só a exportação: o resumo e as duas somas de ambos os grupos presentes continuam a ter de coincidir, com recálculo no servidor.
+
+A secção Apresentação de execução mostra agora as pendências exatas e um botão «Verificar tudo para exportar», que verifica o resumo e os grupos já extraídos sem voltar a chamar a IA. Os resultados parciais são preservados se um grupo falhar; erros aparecem também junto da confirmação. As verificações, por não alterarem os valores, não apagam a confirmação humana. Edições, extrações e importações continuam a invalidá-la.
+
+Verificações deste ajuste: sete testes JavaScript, lint, build e git diff --check passaram. Não houve alterações ao backend, commit ou push.
+
+
+## Estilo visual e animações PowerPoint — 4 de novembro
+
+O utilizador pediu um estilo inspirado no NotebookLM e escolheu «Mais visual: cores variadas e elementos gráficos».
+
+- backend/powerpoint_estilo.py aplica um tema partilhado aos modos Orçamento Inicial e Execução: capa escura com destaque amarelo, fundo claro nas restantes páginas, hierarquia tipográfica e cores variadas, tabelas com cabeçalho escuro e linhas alternadas, gráficos com escala preservada e grelha suave.
+- Os indicadores de execução usam cores por função: azul para receita, coral para despesa e roxo para saldo. O saldo é apresentado como um esquema visual de soma/subtração; nenhuma relação contabilística foi alterada. Mantêm-se tabelas/gráficos editáveis e fontes/excertos nas notas.
+- Acrescentado animacoes: bool = True aos pedidos dos dois geradores, de forma compatível com os pedidos existentes. A interface oferece «Animações suaves no PowerPoint», ativado por defeito. É uma opção de exportação, não um campo financeiro nem uma verificação.
+- Animações nativas PresentationML: Desvanecer/Aparecer com início automático «Com o Anterior», entradas escalonadas curtas e transição suave entre slides. O avanço para o diapositivo seguinte permanece manual. Não são animados montantes/percentagens como contadores: aparecem os valores finais exatos. Tabelas e gráficos entram como conjuntos.
+- Desligar a opção retira animações e transições, mantendo o conteúdo e o tema visual. Não existem macros, áudio, vídeos ou dependências novas.
+- A implementação mantém python-pptx da aplicação. A hierarquia XML dos efeitos foi comparada com uma amostra criada e guardada no Microsoft PowerPoint; o ficheiro gerado foi aberto sem reparação e os efeitos de texto, tabela e gráfico foram reconhecidos no painel como «Desvanecer/Aparecer — Com o Anterior». A reprodução dos efeitos foi testada no PowerPoint.
+- Verificações: 28 testes do backend, sete testes JavaScript, lint, build e git diff --check passaram. Testes adicionais conferem alvos existentes, IDs de tempo únicos, ausência de avanço automático e preservação de textos/notas/dados dos gráficos ao desligar animações.
+
+Para ver o novo resultado, gerar/descarregar um novo PowerPoint. Os ficheiros descarregados anteriormente mantêm o estilo antigo. As animações são visíveis em Apresentação de Diapositivos ou na pré-visualização do painel Animações; em edição os elementos são apresentados completos.
+
+Não houve commit nem push nesta alteração.
