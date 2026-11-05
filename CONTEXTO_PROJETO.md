@@ -186,7 +186,19 @@ Acrescentar suporte a execução orçamental mantendo o modo orçamento inicial.
 
 O utilizador está a aprender e prefere instruções curtas, por etapas. No VS Code, editar diretamente os ficheiros autorizados e explicar o que mudou, como verificar e quais os limites. Se entregar ficheiros fora do editor, entregar versões completas, não apenas trechos para substituir.
 
-Antes de alterações, verificar estado Git. Preservar trabalho não commitado. Não eliminar .venv, node_modules ou código sem necessidade. Não publicar, fazer push, instalar serviços pagos ou trocar fornecedor/modelo por iniciativa própria. Manter chaves e documentos de teste fora dos commits por defeito.
+Antes de alterações, verificar estado Git. Preservar trabalho não commitado. Não eliminar .venv, node_modules ou código sem necessidade. Não publicar a aplicação, instalar serviços pagos ou trocar fornecedor/modelo por iniciativa própria. Manter chaves e documentos de teste fora dos commits por defeito. Para commits, push e branches, aplica-se a autorização abaixo.
+
+### Gestão Git autorizada pelo utilizador — 4 de novembro de 2026
+
+O utilizador autorizou a gestão de commits, push e branches quando fizer sentido ao longo do desenvolvimento, sem precisar de pedir nova confirmação para cada etapa.
+
+- Criar commits com alterações coerentes após concluir e verificar uma melhoria ou correção; fazer push regularmente para o repositório privado origin, preservando o histórico remoto.
+- Usar branches separadas para funcionalidades maiores ou experimentais; escolher e mudar de branch conforme o trabalho, preservando sempre alterações pendentes. Manter a main com trabalho verificado.
+- Antes de enviar, rever os ficheiros incluídos, verificar o .gitignore e possíveis credenciais, e executar as verificações adequadas à alteração. Para alterações apenas de documentação, a revisão do diff é suficiente.
+- Consultar o remoto antes do push; não utilizar force push nem apagar ou reescrever histórico por iniciativa própria. Resolver divergências preservando o trabalho existente.
+- Atualizar este contexto quando houver decisões ou funcionalidades relevantes e informar no final sobre commits, branch enviada e eventuais limitações.
+
+Esta autorização aplica-se à gestão do repositório durante as sessões de desenvolvimento; não autoriza publicação pública, deployment ou envio de segredos/documentos privados. As etapas de mapas detalhados e identificação automática descritas mais abaixo foram consolidadas no commit e73a77b e enviadas para main. As notas sobre trabalho local nessas etapas descrevem o estado antes desse commit.
 
 Este documento comunica contexto. A primeira tarefa no editor será de inspeção, sem alterações; implementar quando o utilizador der essa instrução.
 
