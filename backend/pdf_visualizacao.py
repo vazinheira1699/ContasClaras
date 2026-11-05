@@ -6,7 +6,7 @@ from fastapi import File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
-LIMITE_BYTES = 30 * 1024 * 1024
+LIMITE_BYTES = 60 * 1024 * 1024
 LADO_MAXIMO = 2800
 
 
@@ -44,5 +44,5 @@ def criar_rota_visualizacao(app):
         if not conteudo:
             raise HTTPException(400, 'O ficheiro está vazio.')
         if len(conteudo) > LIMITE_BYTES:
-            raise HTTPException(413, 'A pré-visualização suporta PDFs até 30 MB. Consulte este ficheiro no leitor de PDF.')
+            raise HTTPException(413, 'A pré-visualização suporta PDFs até 60 MB. Consulte este ficheiro no leitor de PDF.')
         return await run_in_threadpool(renderizar_pagina, conteudo, pagina)

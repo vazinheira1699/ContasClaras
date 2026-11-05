@@ -2,6 +2,75 @@
 
 Atualizado em 4 de novembro de 2026.
 
+## Continuação mais recente — OCR local e novos documentos
+
+Branch de trabalho: `feat/ocr-local`, a partir de `main` limpo em `97bbec6`.
+Integração em `main` após verificações, ao abrigo da autorização Git abaixo.
+
+- Novos ficheiros privados inspecionados, sem alterar os originais:
+  `documentos-teste/proposta_orcamental_cmcb_2026.pdf` (188 páginas, cerca de
+  35 MB; proposta orçamental de Castelo Branco para 2026) e
+  `BLC_2025_19.10.2026.xlsx` (balanço patrimonial de vários municípios em duas
+  folhas). O Excel não é execução orçamental: importação/análise patrimonial
+  continua pendente e exige um percurso próprio. Ambos permanecem ignorados.
+- O PDF é misto: 54 páginas têm algum texto, 134 não têm texto extraível.
+  Uma página com texto pode conter tabelas em imagem; as páginas 16 e 21 são
+  exemplos. Não interpretar a presença de cabeçalhos como leitura completa.
+- `backend/pdf_ocr.py`: GET `/estado-ocr` verifica Tesseract e idioma `por`;
+  POST `/criar-pdf-ocr` recebe PDF multipart e seleção explícita `paginas`
+  (números/intervalos físicos). Até oito páginas por operação, PDF até 60 MB,
+  uma operação de cada vez, limite de 60 segundos por página/180 no conjunto.
+  Renderização até 250 dpi/4000 píxeis; temporários eliminados em sucesso/erro.
+  Sem cache de documentos nem envio para serviços externos. Tesseract instalado;
+  modelo português oficial descarregado para `backend/.ocr/tessdata`, ignorado.
+  Configuração e alternativas documentadas em `backend/OCR.md`.
+- O resultado é uma cópia PDF pesquisável, com as mesmas páginas físicas,
+  dimensões visuais, orientação e índice. As páginas selecionadas são imagens
+  com texto OCR; as restantes são copiadas sem OCR. Não conserva a validade
+  das assinaturas digitais, nem a interatividade das páginas renderizadas.
+  O original fica intacto e continua necessário para autenticidade.
+- `/ler-pdf` mantém os contratos anteriores e acrescenta `ocr` (ou null),
+  com as páginas/idioma/hash de origem declarados nos metadados da cópia.
+  Estes metadados não certificam conteúdo nem autenticidade. Passagens sucessivas
+  conservam a indicação de páginas anteriores e podem acrescentar novas páginas.
+- `OcrDocumento.jsx` permite criar/descarregar a cópia sem substituir a análise.
+  Só «Carregar cópia e iniciar nova análise» a substitui, depois de concluir
+  leitura/hash com sucesso, limpando extrações, cálculos e confirmações dos dois
+  modos. Se falhar, conserva a análise atual. Mostra o PDF ativo e avisa para
+  guardar a cópia: o JSON fica associado ao SHA-256 desta, não ao original.
+  Mantêm-se os formatos/importações JSON anteriores, sem texto OCR injetado
+  nem estado oculto que altere leituras posteriores do original.
+- Pré-visualização passa de 30 para 60 MB, para aceitar o novo PDF.
+  Avisos de páginas sem texto mostram contagem e lista expansível. O painel OCR
+  fica recolhido por defeito em PDFs sem indícios de digitalização.
+- Identificação reconhece a capa explícita de proposta orçamental e ano financeiro,
+  sem usar datas de assinatura. Após OCR, sugere quadros municipais de capítulos
+  de receita/despesa com ano explícito no cabeçalho, códigos de dois dígitos e
+  Total Geral. Não infere páginas dos totais, nem herda anos de capas distantes.
+  Não há números de página/valores privados codificados no identificador.
+- Num teste real, a IA repetiu totais na lista de capítulos. A extração do
+  Orçamento Inicial agora exclui apenas designações iniciadas por «Total» que
+  constem como linha literal da fonte; comunica as exclusões em observações.
+  Não altera montantes, não adivinha rótulos e mantém as verificações de soma,
+  âmbito/ano e revisão humana. Outros casos de subtotal continuam a exigir revisão.
+- Limites: o OCR pode trocar algarismos, sinais, separadores e ordem das colunas;
+  uma soma coincidente não confirma os valores nem a completude. Não flexibilizar
+  a conferência NCP26 para acomodar texto OCR incompatível. Há diferenças entre
+  tabela e gráfico na página 16 do novo documento: não as corrigir nem conciliar
+  silenciosamente; confirmar o âmbito e a versão no original antes de apresentar.
+- Verificação local: OCR real das páginas 14/16/21; comparação visual antes/depois
+  de 16/21; aplicação reconhece 2026 e sugere receitas 21/despesas 16. Ollama
+  `qwen3:14b` real extraiu 11 capítulos de cada natureza; somas conferidas com
+  os totais publicados. Não foi certificada uma apresentação completa deste PDF.
+  PDFs anteriores de Quinta do Conde e Sousel continuam nos testes de regressão.
+  Passaram 59 testes do backend, 14 testes JavaScript, lint, build e
+  `git diff --check`. Interface verificada no Chrome local, incluindo leitura da
+  cópia, indicação do PDF ativo e pré-visualização de origem na página 16.
+
+Próximas etapas: reforçar extração/conferência em layouts municipais distintos,
+resolver ambiguidades de totais/comparação no novo PDF com revisão explícita,
+e desenhar suporte separado para balanços Excel, sem os confundir com execução.
+
 ## Objetivo
 
 Aplicação que recebe PDFs financeiros de autarquias portuguesas e produz apresentações PowerPoint editáveis, claras para pessoas sem formação contabilística. Deve preservar fontes, permitir revisão humana e distinguir orçamento previsto de execução. A apresentação deve usar linguagem formal em português de Portugal, sem tratar o utilizador por «tu» ou «você».

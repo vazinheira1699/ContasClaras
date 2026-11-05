@@ -27,6 +27,22 @@ def mapa(tipo, final=False, data='31/08/2026', entidade='Freguesia de Sousel', c
 
 
 class TestIdentificacao(unittest.TestCase):
+    def test_proposta_municipal_nao_usa_datas_assinaturas_nem_legal(self):
+        capa = 'APROVAÇÕES\nCâmara Municipal\nAssembleia Municipal\nANO FINANCEIRO 2027\nPROPOSTA\nORÇAMENTAL PARA\nO ANO 2027\nCâmara Municipal de Outro Município\nData: 2026.12.18'
+        r = identificar_documento([pagina(1, capa)])
+        self.assertEqual(r['tipos'], ['orcamento'])
+        self.assertEqual([r['valor'] for r in r['referencias']], [2027])
+        self.assertTrue(all(not cs for cs in r['secoes'].values()))
+
+    def test_quadro_municipal_com_ano_explicito_sem_inferir_totais(self):
+        quadro = 'Orçamento Municipal - Relatório | 2027\nQuadro 9 — Orçamento Receita\nRECEITA\nValor\n%\n01\nImpostos\n100\n04\nTaxas\n50\nTOTAL GERAL\n150'
+        r = identificar_documento([pagina(21, quadro)])
+        self.assertEqual(r['secoes']['orcamento_receitas'][0]['paginas'], [21])
+        self.assertEqual(r['secoes']['orcamento_receitas'][0]['ano'], 2027)
+        self.assertEqual(r['secoes']['orcamento_totais'], [])
+        for texto in [quadro.replace('Orçamento Municipal - Relatório | 2027','Município de Outro'), quadro.replace('Orçamento Receita','Despesa por Orgânica'), quadro.replace('TOTAL GERAL','Total da categoria')]:
+            self.assertEqual(identificar_documento([pagina(21,texto)])['secoes']['orcamento_receitas'], [])
+
     def test_paginas_deslocadas_e_capitulos_distintos_dos_mapas(self):
         r = identificar_documento([pagina(6, resumo('receitas')), pagina(7, resumo('despesas')), pagina(8, resumo('saldo')),
                                   pagina(12, mapa('Receita')), pagina(13, mapa('Receita', True)), pagina(17, mapa('Despesa', True))])

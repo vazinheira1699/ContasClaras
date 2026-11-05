@@ -7,9 +7,11 @@ from pydantic import BaseModel, ValidationError
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from identificacao import identificar_documento
 from pdf_visualizacao import criar_rota_visualizacao
+from pdf_ocr import criar_rotas_ocr, ler_metadados_ocr
 
 app = FastAPI(title="ContasClaras")
 criar_rota_visualizacao(app)
+criar_rotas_ocr(app)
 
 
 @app.get("/")
@@ -52,6 +54,7 @@ async def ler_pdf(ficheiro: UploadFile = File(...)):
                 "pagina": numero,
                 "texto": pagina.get_text()
             })
+        ocr = ler_metadados_ocr(documento)
 
     tem_texto = any(pagina["texto"].strip() for pagina in paginas)
 
@@ -64,6 +67,7 @@ async def ler_pdf(ficheiro: UploadFile = File(...)):
         ),
         "paginas": paginas,
         "identificacao": identificar_documento(paginas),
+        "ocr": ocr,
     }
 
 @app.post("/testar-ia")
@@ -569,6 +573,23 @@ def confirmar_ano_extraido(resultado: ExtracaoRubricas, texto: str, ano_esperado
             "Selecione uma página com o ano no cabeçalho e volte a extrair."))
 
 
+def excluir_totais_das_rubricas(resultado: ExtracaoRubricas, texto: str):
+    """Retirar apenas linhas explicitamente rotuladas Total na fonte.
+
+    O modelo pode repetir o total da tabela apesar do prompt. A exclusão é
+    comunicada, não muda valores e não dispensa a verificação da soma/capítulos.
+    Sem rótulo literal na fonte, conservar para revisão em vez de adivinhar.
+    """
+    normalizar = lambda t: ' '.join(t.casefold().split())
+    linhas = {normalizar(l) for l in texto.splitlines() if l.strip()}
+    excluidas = [r for r in resultado.rubricas if re.match(r'^total\b', normalizar(r.designacao))
+                 and normalizar(r.designacao) in linhas]
+    if excluidas:
+        resultado.rubricas = [r for r in resultado.rubricas if r not in excluidas]
+        resultado.observacoes.append('Linhas de total/subtotal excluídas da lista de capítulos: '+
+                                     '; '.join(r.designacao for r in excluidas)+'. Confira os capítulos e verifique a soma.')
+
+
 @app.post("/extrair-categorias")
 async def extrair_categorias(ficheiro: UploadFile = File(...), pagina: int = 8,
                             tipo: Literal["receitas", "despesas"] = "receitas", ano_esperado: int = 0):
@@ -616,6 +637,7 @@ async def extrair_categorias(ficheiro: UploadFile = File(...), pagina: int = 8,
     except (ValueError, KeyError, TypeError):
         raise HTTPException(status_code=502, detail="A IA devolveu um formato inválido.")
     confirmar_ano_extraido(resultado, texto_ano, ano_esperado)
+    excluir_totais_das_rubricas(resultado, texto)
     return {"ficheiro": documento["ficheiro"], "pagina_fonte": pagina, "tipo": tipo,
             **resultado.model_dump(), "pagina_fonte_ano": pagina_ano, "estado": "Por rever"}
 

@@ -13,6 +13,7 @@ SECOES = ('orcamento_totais', 'orcamento_receitas', 'orcamento_despesas',
 MESES = 'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split()
 NUMERO = re.compile(r'-?(?:\d+|\d{1,3}(?:[ .]\d{3})+),\d{2}')
 ANO = re.compile(r'orcamento inicial(?: de (?:receita|despesa))?\s+(19\d{2}|20\d{2}|21\d{2}|2200)\b')
+ANO_MUNICIPAL = re.compile(r'orcamento municipal\s*-\s*relatorio\s*\|\s*(19\d{2}|20\d{2}|21\d{2}|2200)\b')
 
 
 def normalizar(texto):
@@ -76,6 +77,7 @@ def identificar_documento(paginas):
     resumos, mapas = [], {'receitas': [], 'despesas': []}
     anteriores = []
     pagina_anterior = None
+    proposta_orcamental = False
     def referencia(tipo, valor, origem):
         if not any(r['tipo'] == tipo and r['valor'] == valor for r in referencias):
             referencias.append({'tipo': tipo, 'valor': valor, 'fonte': origem})
@@ -96,8 +98,18 @@ def identificar_documento(paginas):
         data, excerto_data = referencia_data(linhas)
         if data: referencia('data_execucao', data, fonte(n, excerto_data))
         ano = None
+        # Capa explícita de proposta: datas de assinatura não são anos financeiros.
+        capa_proposta = re.search(r'proposta orcamental para o ano (19\d{2}|20\d{2}|21\d{2}|2200)\b', t)
+        if capa_proposta:
+            proposta_orcamental = True
+            for l in linhas[:20]:
+                if re.fullmatch(r'ano financeiro\s+(19\d{2}|20\d{2}|21\d{2}|2200)', normalizar(l)):
+                    a = int(re.search(r'\d{4}', l)[0])
+                    if a == int(capa_proposta[1]):
+                        referencia('ano_orcamento', a, fonte(n, l))
+                    break
         for l in linhas[:5]:
-            m = ANO.search(normalizar(l))
+            m = ANO.search(normalizar(l)) or ANO_MUNICIPAL.fullmatch(normalizar(l))
             if m:
                 ano = int(m[1]); referencia('ano_orcamento', ano, fonte(n, l)); break
         origem = fonte(n, '\n'.join(linhas[:min(3, len(linhas))]))
@@ -111,6 +123,14 @@ def identificar_documento(paginas):
                 sum(bool(NUMERO.fullmatch(l)) for l in linhas) >= 2):
             secoes['orcamento_totais'].append(candidato([registo], ano))
         for tipo, singular in [('receitas', 'receita'), ('despesas', 'despesa')]:
+            # Quadros municipais: capítulos de dois dígitos e total explícito.
+            # Só sugerir com ano no cabeçalho da própria página, sem o herdar
+            # de uma capa distante nem confundir a classificação orgânica.
+            quadro = re.search(rf'\bquadro \d+\s*[-–—]?\s*orcamento {singular}\b', t)
+            cab_municipal = any(ANO_MUNICIPAL.fullmatch(l) for l in normalizadas[:5])
+            if (quadro and cab_municipal and ano is not None and 'total geral' in t and
+                    sum(bool(re.fullmatch(r'\d{2}', l)) for l in linhas) >= 2):
+                secoes['orcamento_'+tipo].append(candidato([registo], ano))
             if re.fullmatch(rf'analise orcamento inicial de {singular}(?: \d{{4}})?', titulo) and tabela and codigos:
                 c = candidato([registo], ano)
                 # Ano só emprestado de um separador imediatamente anterior do mesmo tipo.
@@ -146,6 +166,8 @@ def identificar_documento(paginas):
         for g in agrupar(registos):
             secoes['execucao_mapa_'+tipo].append(candidato(g))
     tipos = [tipo for tipo in ('orcamento', 'execucao') if any(secoes[k] for k in secoes if k.startswith(tipo+'_'))]
+    if proposta_orcamental and 'orcamento' not in tipos:
+        tipos.insert(0, 'orcamento')
     return {'tipos': tipos, 'entidades': entidades, 'referencias': referencias, 'secoes': secoes,
             'paginas_sem_texto': sem_texto,
             'nota': 'Sugestões baseadas em títulos e cabeçalhos do texto extraído. Confirme as páginas físicas e o período no PDF antes de extrair. Não constituem validação dos valores nem garantem a completude das tabelas.'}

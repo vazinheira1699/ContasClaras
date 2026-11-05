@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import './App.css'
 import Execucao from './Execucao'
 import IdentificacaoDocumento, { SugestoesPaginas } from './IdentificacaoDocumento'
@@ -6,6 +6,7 @@ import { configurarOrcamento } from './identificacaoProjeto'
 import { PdfFonteContext } from './pdfFonteContext'
 import BotaoFonte from './BotaoFonte'
 import VisualizadorPdf from './VisualizadorPdf'
+import OcrDocumento from './OcrDocumento'
 
 
 function GraficoOrcamento({ totais }) {
@@ -162,6 +163,7 @@ function prepararImportacao(projeto, documento, hashPdf) {
 }
 
 function App() {
+  const inputPdf = useRef(null)
   const [fonteVisualizacao, setFonteVisualizacao] = useState(null)
   const [animacoes, setAnimacoes] = useState(true)
   const [modo, setModo] = useState('orcamento')
@@ -179,9 +181,9 @@ function App() {
   const [totais, setTotais] = useState(null)
   const [validacao, setValidacao] = useState(null)
 
-  async function fazerPedido(url) {
+  async function fazerPedido(url, pdf = ficheiro) {
     const dados = new FormData()
-    dados.append('ficheiro', ficheiro)
+    dados.append('ficheiro', pdf)
 
     let resposta
 
@@ -211,6 +213,30 @@ function App() {
     }
 
     return conteudo
+  }
+
+  async function carregarCopia(pdf) {
+    if (ocupado) return
+    setOcupado('carregar-ocr')
+    try {
+      // Preparar tudo antes de substituir a análise. Uma falha conserva o estado.
+      const hash = await crypto.subtle.digest('SHA-256', await pdf.arrayBuffer())
+      const dados = await fazerPedido('/api/ler-pdf', pdf)
+      setFicheiro(pdf)
+      if (inputPdf.current) inputPdf.current.value = ''
+      setHashPdf(Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join(''))
+      setDocumento(dados)
+      setFonteVisualizacao(null)
+      setPagina(1)
+      setAnalise(null)
+      setTotais(null)
+      setValidacao(null)
+      setCategorias({ receitas: null, despesas: null })
+      setPreparacao(null)
+      setConfigPreparacao({ ano: '', totais: '5', receitas: '8', despesas: '15' })
+      setMensagemProjeto('')
+      setErro('')
+    } finally { setOcupado('') }
   }
 
   async function lerPDF(evento) {
@@ -677,6 +703,7 @@ function App() {
 
         <input
           id="pdf"
+          ref={inputPdf}
           type="file"
           accept=".pdf"
           disabled={Boolean(ocupado)}
@@ -704,8 +731,11 @@ function App() {
           {ocupado === 'leitura' ? 'A ler documento...' : 'Ler PDF'}
         </button>
       </form>
+      {documento && <p>PDF em análise: <strong>{documento.ficheiro}</strong></p>}
 
       {documento && <IdentificacaoDocumento identificacao={documento.identificacao} modo={modo} />}
+      {documento && <OcrDocumento key={hashPdf} documento={documento} ficheiro={ficheiro} ocupado={ocupado}
+        setOcupado={setOcupado} carregarCopia={carregarCopia} />}
 
       {documento && <section>
         <label>Tipo de análise
@@ -764,7 +794,7 @@ function App() {
 
       {modo === 'orcamento' && <section>
         <h2>Reabrir trabalho guardado</h2>
-        <p>Primeiro carregue o PDF original. Depois selecione o JSON descarregado anteriormente.</p>
+        <p>Primeiro carregue o PDF associado ao projeto, incluindo a cópia com OCR se foi utilizada. Depois selecione o JSON descarregado anteriormente.</p>
         <label htmlFor="projeto-json">Projeto ContasClaras (.json)</label>
         <input id="projeto-json" type="file" accept=".json,application/json"
           disabled={!documento || Boolean(ocupado)} onChange={importarProjeto} />

@@ -21,7 +21,11 @@ export default function IdentificacaoDocumento({ identificacao, modo }) {
     {identificacao.entidades.map((e, i) => <p key={i}>Entidade identificada: <strong>{e.valor}</strong> — página {e.fonte.pagina}.</p>)}
     {identificacao.referencias.map((r, i) => <p key={i}>{r.tipo === 'ano_orcamento' ? 'Ano do orçamento' : 'Data de referência da execução'}: <strong>{r.valor}</strong> — página {r.fonte.pagina}.</p>)}
     {(identificacao.entidades.length > 1 || identificacao.referencias.filter((r) => r.tipo === 'data_execucao').length > 1 || identificacao.referencias.filter((r) => r.tipo === 'ano_orcamento').length > 1) && <p className="aviso">Há mais de uma entidade ou referência temporal. As sugestões são opções de seleção; confirme que pertencem ao mesmo âmbito.</p>}
-    {identificacao.paginas_sem_texto.length > 0 && <p className="aviso">Páginas sem texto extraível: {identificacao.paginas_sem_texto.join(', ')}. A identificação não analisa o conteúdo dessas páginas. O reconhecimento de texto em imagens (OCR) ainda não está disponível.</p>}
+    {identificacao.paginas_sem_texto.length > 0 && <div className="aviso">
+      <p>{identificacao.paginas_sem_texto.length} páginas sem texto extraível. A identificação não analisa o conteúdo dessas páginas. Utilize o OCR local nas páginas necessárias e confira o resultado no PDF.</p>
+      <details><summary>Consultar páginas sem texto</summary><p>{identificacao.paginas_sem_texto.join(', ')}</p></details>
+    </div>}
+    <p>Uma página com texto pode conter tabelas apenas em imagem. A presença de texto não garante que todos os valores estejam disponíveis para extração.</p>
     <p>{identificacao.nota}</p>
     <details><summary>Fontes da identificação</summary>
       {[...identificacao.entidades, ...identificacao.referencias].map((r, i) => <Evidencia key={i} fonte={r.fonte} />)}

@@ -153,6 +153,11 @@ fieldset { margin: 20px 0; border: 1px solid #b8c4d4; padding: 16px; }
 .mapas-execucao > button { margin: 4px 8px 4px 0; }
 
 .sugestoes-paginas { margin-bottom: 24px; }
+.ocr-documento { border-left: 4px solid #12695c; }
+.ocr-documento button { margin: 8px 8px 8px 0; }
+.ocr-documento input { max-width: 450px; }
+.resultado-ocr { padding: 16px; background: #edf4f3; border-radius: 8px; overflow-wrap: anywhere; }
+.resultado-ocr a { display: inline-block; padding: 8px 0; font-weight: bold; color: #135b51; }
 .sugestoes-paginas article { border-left: 3px solid #12695c; padding-left: 16px; margin-bottom: 16px; }
 .sugestoes-paginas button { text-align: left; }
 
