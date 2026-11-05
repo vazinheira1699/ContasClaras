@@ -4,7 +4,7 @@ import CategoriasExecucao from './CategoriasExecucao'
 import GraficoExecucao from './GraficoExecucao'
 import MapasExecucao from './MapasExecucao'
 import { SugestoesPaginas } from './IdentificacaoDocumento'
-import { paginasSugeridas } from './identificacaoProjeto'
+import { paginasSugeridas, paginaAutomatica } from './identificacaoProjeto'
 import { camposExecucao as campos, conferirProjetoExecucao, conferirCategoriasExecucao, conferirEstadoMapas, pendenciasExportacaoExecucao } from './execucaoProjeto'
 import BotaoFonte from './BotaoFonte'
 
@@ -27,14 +27,14 @@ function guardar(conteudo, nome) {
 
 
 export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcupado }) {
-  const [paginas, setPaginas] = useState('2,3,4,5')
+  const [paginas, setPaginas] = useState(() => paginaAutomatica(documento.identificacao, 'execucao_resumo', documento.total_paginas))
   const [resumo, setResumo] = useState(null)
   const [categorias, setCategorias] = useState({ receitas: null, despesas: null })
-  const [paginasCategorias, setPaginasCategorias] = useState({ receitas: '2', despesas: '4' })
+  const [paginasCategorias, setPaginasCategorias] = useState(() => Object.fromEntries(['receitas','despesas'].map((tipo) => [tipo, paginaAutomatica(documento.identificacao, 'execucao_' + tipo, documento.total_paginas)])))
   const [confirmado, setConfirmado] = useState(false)
   const [animacoes, setAnimacoes] = useState(true)
   const [validacao, setValidacao] = useState(null)
-  const [paginasMapas, setPaginasMapas] = useState({ receitas: '10,11,12,13', despesas: '15,16,17,18,19' })
+  const [paginasMapas, setPaginasMapas] = useState(() => Object.fromEntries(['receitas','despesas'].map((tipo) => [tipo, paginaAutomatica(documento.identificacao, 'execucao_mapa_' + tipo, documento.total_paginas, 12)])))
   const [mapas, setMapas] = useState(null)
   const [mapasSolicitados, setMapasSolicitados] = useState(false)
   const [erroMapas, setErroMapas] = useState('')

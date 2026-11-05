@@ -30,37 +30,58 @@ Confirmar a configuração em «Voltar a verificar o OCR» na aplicação.
 Documentação: [Tesseract](https://tesseract-ocr.github.io/tessdoc/Command-Line-Usage.html)
 e [modelos oficiais tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast).
 
-## Utilização
+## Utilização automática
 
-1. Carregar o PDF com «Ler PDF» e consultar as páginas no visualizador.
-2. Indicar páginas físicas, por exemplo `16,21,33-34`. Também podem ter texto
-   parcial: algumas tabelas são imagens mesmo quando o cabeçalho é texto.
-3. Escolher «Criar cópia com OCR» e descarregar a cópia.
-4. «Carregar cópia e iniciar nova análise» limpa as extrações e verificações
-   anteriores, após conseguir ler a nova cópia. Uma falha de leitura mantém a
-   análise anterior. Conferir o texto com a imagem e voltar a extrair/verificar.
-5. Guardar o PDF com OCR juntamente com o projeto JSON. Para reabrir esse JSON,
-   carregar essa mesma cópia: o SHA-256 é diferente do original. A partir da
-   cópia podem ser processadas mais páginas, até oito em cada operação.
+1. Selecionar o PDF. A aplicação começa a preparação sem exigir escolha de OCR.
+2. Acompanhar o progresso: primeiro examina as páginas, depois reconhece texto
+   apenas onde encontra sinais de conteúdo visual sem texto suficiente.
+3. Rever os dados e as fontes. O tipo de análise e as páginas são preenchidos
+   quando existe uma única sugestão reconhecida; casos ambíguos ficam por decidir.
+4. Guardar o projeto JSON como antes. O ficheiro associado continua a ser o PDF
+   original: não é necessário descarregar ou voltar a carregar uma cópia OCR.
 
-## Limites
+As páginas com texto nativo suficiente conservam esse texto, sem OCR. A deteção
+também procura imagens com pouca cobertura textual e caracteres desenhados como
+curvas, que não aparecem como texto nem como imagens no PDF. É uma heurística,
+não uma garantia de leitura universal ou completa. O resultado identifica o método
+usado por página; páginas com falhas são assinaladas e não podem ser usadas para
+extração/conferência até uma leitura bem-sucedida. As restantes continuam disponíveis.
 
-- PDF de entrada e saída até 60 MB; uma operação de cada vez; até oito páginas
-  por operação, 60 segundos por página e 180 segundos no conjunto.
-- Páginas selecionadas são renderizadas a até 250 dpi, limitadas a 4000 píxeis
-  no maior lado, e substituídas na cópia por imagem com texto pesquisável.
-  Mantêm dimensão visual, orientação e número físico. As restantes páginas
-  são copiadas sem OCR, com o seu conteúdo. O índice de páginas é conservado.
-- Os ficheiros temporários de imagens/OCR são eliminados no fim da operação,
-  incluindo em caso de erro. Não se guarda um histórico de documentos no servidor.
-- Não substitui o original: a cópia não conserva a validade das assinaturas
-  digitais nem a interatividade/anotações das páginas renderizadas. Deve ser
-  usada para análise; o original mantém-se necessário para autenticidade.
-- Não corrige montantes, sinais, pontuação nem colunas automaticamente. O OCR
-  pode errar mesmo quando uma soma coincide. Os validadores de fontes/cálculos
-  e a revisão humana continuam obrigatórios. A ordem de leitura de uma tabela
-  reconhecida pode não ser compatível com a conferência estrita dos mapas NCP26.
-- Os metadados indicam páginas processadas e o hash de origem declarado. São
-  informação de proveniência, não prova de autenticidade ou exatidão.
-- O OCR não acrescenta suporte a Excel ou balanços patrimoniais. Esses documentos
-  exigem modelos e verificações próprios, separados dos fluxos orçamentais.
+O fluxo normal mantém os bytes, assinaturas, anotações e SHA-256 do PDF original:
+só prepara texto para análise. O visualizador continua a mostrar esse original.
+Os validadores de fontes usam a mesma leitura preparada que a extração.
+
+## Funcionamento e limites
+
+- Até 60 MB e 500 páginas. Uma preparação de cada vez, com lotes de quatro
+  processos OCR em paralelo, até 60 segundos por página e duas threads por
+  processo. As chamadas PyMuPDF são sequenciais; os workers recebem apenas PNG.
+- Renderização até 250 dpi/4000 píxeis no maior lado, preservando a numeração
+  física. Não há um limite de oito páginas no percurso automático.
+- `/preparar-pdf` recebe multipart e transmite progresso e resultado em NDJSON.
+  `/ler-pdf` conserva a resposta JSON anterior, com informação de leitura adicional.
+  As extrações e a conferência NCP26 reutilizam o leitor automático.
+- O texto preparado fica temporariamente em memória, por SHA-256: até três
+  documentos/24 MB serializados, com validade de 30 minutos; entradas expiradas
+  são removidas na consulta seguinte. Não se guarda o PDF nesse cache nem se
+  escreve texto reconhecido em disco. Reiniciar o servidor elimina esse estado.
+  Uma entrada nunca serve outro conteúdo ou outro resultado financeiro.
+- Leituras incompletas não são guardadas no cache. «Ler novamente» permite tentar
+  outra vez, por exemplo depois de configurar o idioma português. A ausência de
+  OCR não impede analisar as páginas que têm texto nativo suficiente.
+- As imagens temporárias são eliminadas em sucesso/erro. Cancelar o pedido não
+  aplica resultados parciais; processos OCR já em curso podem terminar antes da
+  libertação dos recursos. Não há validação financeira automática por terminar OCR.
+- O OCR pode trocar algarismos, sinais, pontuação e ordem das colunas. Não se
+  corrigem montantes automaticamente nem se flexibilizam os mapas NCP26 para
+  aceitar texto incompatível. Mantêm-se revisão humana e verificações existentes.
+- Não acrescenta suporte a Excel ou balanços patrimoniais: exigem um percurso próprio.
+
+## Ferramentas avançadas
+
+A criação manual de uma cópia pesquisável permanece nas «Ferramentas avançadas
+do PDF», para casos excecionais. Esse percurso tem o limite anterior de oito
+páginas/180 segundos por operação e permite descarregar a cópia. Ao optar por
+analisar essa cópia, o JSON fica associado a ela; a cópia não conserva a validade
+de assinaturas digitais nem a interatividade das páginas renderizadas. Os seus
+metadados de OCR são apenas informação declarada, não prova de autenticidade.

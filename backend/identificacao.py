@@ -115,7 +115,7 @@ def identificar_documento(paginas):
         origem = fonte(n, '\n'.join(linhas[:min(3, len(linhas))]))
         registo = {'pagina': n, 'fonte': origem, 'data': data, 'fim': False,
                    'ambito': (normalizar(entidade or ''), data)}
-        codigos = bool(re.search(r'(?m)^\d{2}0{8}\s*$', texto))
+        codigos = bool(re.search(r'(?m)^\d{2}0{8}(?:\s|$)', texto))
         tabela = 'codigo descricao previsto' in t
         # Totais dos orçamentos: título próprio e tabela com ambas as naturezas.
         if (re.fullmatch(r'analise orcamento inicial(?: \d{4})?', titulo) and
@@ -129,7 +129,7 @@ def identificar_documento(paginas):
             quadro = re.search(rf'\bquadro \d+\s*[-–—]?\s*orcamento {singular}\b', t)
             cab_municipal = any(ANO_MUNICIPAL.fullmatch(l) for l in normalizadas[:5])
             if (quadro and cab_municipal and ano is not None and 'total geral' in t and
-                    sum(bool(re.fullmatch(r'\d{2}', l)) for l in linhas) >= 2):
+                    sum(bool(re.match(r'^\d{2}(?:\s|$)', l)) for l in linhas) >= 2):
                 secoes['orcamento_'+tipo].append(candidato([registo], ano))
             if re.fullmatch(rf'analise orcamento inicial de {singular}(?: \d{{4}})?', titulo) and tabela and codigos:
                 c = candidato([registo], ano)

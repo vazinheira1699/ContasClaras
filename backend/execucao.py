@@ -1,4 +1,5 @@
 """Resumo de execução: extração local com evidência e cálculos independentes."""
+from leitura_pdf import exigir_leitura
 import json
 import re
 from datetime import date
@@ -165,6 +166,7 @@ def criar_rotas(app, ler_pdf, converter, formatar):
             raise HTTPException(400, 'Selecione até oito páginas distintas.')
         if any(not 1 <= p <= documento['total_paginas'] for p in numeros):
             raise HTTPException(400, 'Uma das páginas selecionadas não existe.')
+        exigir_leitura(documento, numeros)
         textos = {p: documento['paginas'][p-1]['texto'] for p in numeros}
         if any(not t.strip() for t in textos.values()) or sum(map(len, textos.values())) > 24000:
             raise HTTPException(400, 'Seleção sem texto ou demasiado extensa. Selecione menos páginas com texto extraível.')

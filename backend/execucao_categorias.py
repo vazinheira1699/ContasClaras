@@ -1,4 +1,5 @@
 """Capítulos de execução: previsto versus cobrado/pago, sem saldo anterior."""
+from leitura_pdf import exigir_leitura
 import json
 import re
 from datetime import date
@@ -219,6 +220,7 @@ def criar_rotas_categorias(app, ler_pdf, converter, formatar, validar_resumo):
         numeros = [int(p) for p in paginas.split(',')]
         if not 1 <= len(numeros) <= 8 or len(set(numeros)) != len(numeros) or any(not 1 <= p <= documento['total_paginas'] for p in numeros):
             raise HTTPException(400, 'Selecione até oito páginas distintas existentes no PDF.')
+        exigir_leitura(documento, numeros)
         textos = {p: documento['paginas'][p-1]['texto'] for p in numeros}
         if any(not t.strip() for t in textos.values()) or sum(map(len, textos.values())) > 24000:
             raise HTTPException(400, 'Seleção sem texto ou demasiado extensa.')

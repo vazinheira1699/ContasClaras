@@ -2,6 +2,70 @@
 
 Atualizado em 4 de novembro de 2026.
 
+## Leitura automática — substitui o percurso manual como padrão
+
+Pedido do utilizador: basta carregar um PDF; a aplicação deve escolher como o
+interpretar, sem exigir que o utilizador identifique imagens ou selecione OCR.
+Branch `feat/leitura-automatica-pdf`, iniciada em `main` limpo (`02c8e78`).
+
+- `backend/leitura_pdf.py` centraliza leitura local por página. Usa texto nativo
+  suficiente sem alterações; deteta ausência/texto corrompido, imagens sem cobertura
+  textual suficiente e letras desenhadas como curvas. Não confundir as grelhas de
+  tabelas nativas com esses caracteres. São heurísticas, sem valores/páginas fixos.
+- Inspeção seguida de reconhecimento em lotes de quatro processos Tesseract,
+  português `por`, 250 dpi/4000 píxeis, 60 segundos por página, PDF até 60 MB/500
+  páginas. As imagens são renderizadas sequencialmente e só PNG passa aos workers,
+  evitando partilhar objetos PyMuPDF entre threads. Temporários são eliminados.
+- POST `/preparar-pdf` transmite progresso e resultado NDJSON. O frontend começa
+  automaticamente ao selecionar o ficheiro, mostra progresso e permite cancelar.
+  Só aplica o documento após conclusão válida e correspondência do SHA-256.
+  A resposta `/ler-pdf` mantém o contrato JSON e acrescenta `pdf_sha256`, `leitura`
+  e método/aviso em cada página. O OCR de cópias antigas continua identificado.
+- O fluxo normal conserva o PDF original e o seu SHA-256: pré-visualização,
+  extração, conferência de fontes e projeto JSON referem o mesmo ficheiro/páginas.
+  Não há cópia a descarregar ou voltar a carregar. O JSON mantém os formatos
+  anteriores; trabalhos feitos sobre cópias OCR antigas continuam a usar essas cópias.
+- Leituras completas são reutilizadas em memória por hash, até três documentos e
+  24 MB serializados/30 minutos de validade, com expiração na consulta seguinte.
+  Não se guarda o PDF no cache nem se persiste texto reconhecido em disco. Não se
+  guardam leituras incompletas. Reiniciar o servidor limpa o estado; pode exigir
+  repetir a preparação. Alterações aos dicionários devolvidos não alteram o cache.
+- O resultado distingue páginas com texto nativo, OCR, vazias e falhadas. As
+  páginas falhadas conservam o texto parcial para consulta, mas são excluídas das
+  sugestões e bloqueadas antes de chamar IA ou conferir fontes/mapas. As restantes
+  páginas continuam utilizáveis. «Ler novamente» repete uma preparação incompleta.
+- O tipo de análise é escolhido quando há um só tipo reconhecido. Ano/páginas dos
+  dois modos são preenchidos apenas com candidatos únicos e válidos. Ambiguidades
+  e secções desconhecidas ficam por decidir, sem usar os exemplos de Sousel/Quinta
+  do Conde como páginas universais. Sugestões podem continuar a ser aplicadas e
+  seleções manuais alteradas; dados financeiros não são extraídos só por ler o PDF.
+- A ferramenta anterior de criar cópia OCR fica recolhida em «Ferramentas avançadas
+  do PDF», mantendo compatibilidade. Limite de oito páginas aplica-se a essa
+  ferramenta, não à leitura automática. `backend/OCR.md` descreve o fluxo atual.
+- Totais/subtotais identificados literalmente na fonte também podem ser excluídos
+  das categorias quando OCR coloca rótulo e colunas numéricas na mesma linha;
+  comunica-se a exclusão sem alterar montantes nem remover rótulos adivinhados.
+- Modelo `qwen3:14b`, português de Portugal, verificações financeiras, mapas NCP26,
+  revisão humana e PowerPoint mantidos. OCR não certifica valores nem assegura
+  todos os layouts; não apresentar a preparação concluída como validação financeira.
+- Verificações: 70 testes do backend, 17 JavaScript, lint, build e diff sem erros.
+  O PDF real de Castelo Branco foi inspecionado nas 188 páginas, com reconhecimento
+  em 154 e sem falhas de leitura reportadas, em cerca de 245 segundos neste Mac.
+  Identificou 2026/Orçamento Inicial e sugeriu receitas 21/despesas 16. Isto não
+  certifica todos os montantes ou capítulos. Os dois PDFs de regressão mantiveram
+  texto nativo exatamente igual, sem chamadas OCR adicionais.
+- Conferência com Ollama local real: a leitura automática do original foi usada
+  na extração de receitas da página 21. `qwen3:14b` devolveu 11 capítulos e a soma
+  coincidiu com o total publicado. As três linhas de total/subtotal repetidas pela
+  IA foram excluídas com observação explícita; não se misturaram com os capítulos.
+- No Chrome local, selecionar um PDF misto de teste iniciou e concluiu a leitura
+  sem outra ação; a página em imagem passou a mostrar texto com a indicação do
+  método, conservando o original. Selecionar o relatório de Sousel escolheu
+  Execução orçamental e preencheu as páginas 2–5, com data 31/08/2026.
+
+As secções seguintes descrevem etapas anteriores; o fluxo manual aí descrito já
+não é o percurso normal de carregamento.
+
 ## Continuação mais recente — OCR local e novos documentos
 
 Branch de trabalho: `feat/ocr-local`, a partir de `main` limpo em `97bbec6`.

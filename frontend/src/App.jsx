@@ -2,11 +2,13 @@ import { useRef, useState } from 'react'
 import './App.css'
 import Execucao from './Execucao'
 import IdentificacaoDocumento, { SugestoesPaginas } from './IdentificacaoDocumento'
-import { configurarOrcamento } from './identificacaoProjeto'
+import { configurarOrcamento, orcamentoAutomatico } from './identificacaoProjeto'
 import { PdfFonteContext } from './pdfFonteContext'
 import BotaoFonte from './BotaoFonte'
 import VisualizadorPdf from './VisualizadorPdf'
 import OcrDocumento from './OcrDocumento'
+import LeituraDocumento from './LeituraDocumento'
+import { prepararPdf } from './leituraPdf'
 
 
 function GraficoOrcamento({ totais }) {
@@ -164,6 +166,8 @@ function prepararImportacao(projeto, documento, hashPdf) {
 
 function App() {
   const inputPdf = useRef(null)
+  const controloLeitura = useRef(null)
+  const [progressoLeitura, setProgressoLeitura] = useState(null)
   const [fonteVisualizacao, setFonteVisualizacao] = useState(null)
   const [animacoes, setAnimacoes] = useState(true)
   const [modo, setModo] = useState('orcamento')
@@ -239,9 +243,14 @@ function App() {
     } finally { setOcupado('') }
   }
 
-  async function lerPDF(evento) {
-    evento.preventDefault()
-    if (!ficheiro || ocupado) return
+  async function lerPDF(evento, selecionado) {
+    evento?.preventDefault()
+    const pdf = selecionado ?? ficheiro
+    if (!pdf || ocupado) return
+    const controlo = new AbortController()
+    controloLeitura.current = controlo
+    setProgressoLeitura(null)
+    setFicheiro(pdf)
 
     setOcupado('leitura')
     setErro('')
@@ -257,16 +266,22 @@ function App() {
     setValidacao(null)
 
     try {
-      const bytes = await ficheiro.arrayBuffer()
+      const bytes = await pdf.arrayBuffer()
       const hash = await crypto.subtle.digest('SHA-256', bytes)
       const identificador = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')
-      const dados = await fazerPedido('/api/ler-pdf')
+      const dados = await prepararPdf(pdf, setProgressoLeitura, controlo.signal)
+      if (controlo.signal.aborted) return
+      if (dados.pdf_sha256 !== identificador) throw new Error('A leitura recebida não corresponde ao PDF selecionado. Volte a carregar o documento.')
       setHashPdf(identificador)
       setDocumento(dados)
       setPagina(1)
+      setConfigPreparacao(orcamentoAutomatico(dados.identificacao, dados.total_paginas))
+      if (dados.identificacao?.tipos.length === 1) setModo(dados.identificacao.tipos[0])
     } catch (error) {
-      setErro(error.message)
+      setErro(error.name === 'AbortError' ? 'Leitura cancelada. Pode voltar a ler este PDF ou selecionar outro documento.' : error.message)
     } finally {
+      controloLeitura.current = null
+      setProgressoLeitura(null)
       setOcupado('')
     }
   }
@@ -691,6 +706,7 @@ function App() {
   const paginaAtual = documento?.paginas.find(
     (item) => item.pagina === pagina
   )
+  const paginaLegivel = Boolean(paginaAtual?.texto.trim()) && paginaAtual?.metodo_leitura !== 'falha'
 
   return (
     <PdfFonteContext.Provider value={{ abrir: setFonteVisualizacao, total: documento?.total_paginas ?? 0, ocupado: Boolean(ocupado) }}>
@@ -700,6 +716,7 @@ function App() {
 
       <form onSubmit={lerPDF}>
         <label htmlFor="pdf">Selecione o documento PDF</label>
+        <p>A leitura começa automaticamente ao selecionar o ficheiro.</p>
 
         <input
           id="pdf"
@@ -707,35 +724,36 @@ function App() {
           type="file"
           accept=".pdf"
           disabled={Boolean(ocupado)}
-          onChange={(evento) => {
-            setFicheiro(evento.target.files?.[0] ?? null)
-            setFonteVisualizacao(null)
-            setHashPdf('')
-    setMensagemProjeto('')
-    setPreparacao(null)
-    setConfigPreparacao({ ano: '', totais: '5', receitas: '8', despesas: '15' })
-    setDocumento(null)
-    setCategorias({ receitas: null, despesas: null })
-            setAnalise(null)
-            setTotais(null)
-            setValidacao(null)
-            setPagina(1)
-            setErro('')
-          }}
+          onChange={(evento) => { const pdf = evento.target.files?.[0]; if (pdf) lerPDF(null, pdf) }}
         />
 
         <button
           type="submit"
           disabled={!ficheiro || Boolean(ocupado)}
         >
-          {ocupado === 'leitura' ? 'A ler documento...' : 'Ler PDF'}
+          {ocupado === 'leitura' ? 'A preparar documento…' : documento ? 'Ler novamente' : 'Ler PDF'}
         </button>
       </form>
+      {ocupado === 'leitura' && <section aria-label="Preparação do PDF" aria-busy="true">
+        <p role="status">{progressoLeitura
+          ? progressoLeitura.fase === 'reconhecimento'
+            ? `A reconhecer conteúdo visual — ${progressoLeitura.concluidas_ocr} de ${progressoLeitura.total_ocr} páginas necessárias concluídas. Página em processamento: ${progressoLeitura.pagina}.`
+            : `A examinar o documento — página ${progressoLeitura.pagina} de ${progressoLeitura.total}.`
+          : 'A abrir o PDF e a identificar a forma de leitura…'}</p>
+        {progressoLeitura && <progress aria-label="Progresso da leitura"
+          max={progressoLeitura.fase === 'reconhecimento' ? progressoLeitura.total_ocr : progressoLeitura.total}
+          value={progressoLeitura.fase === 'reconhecimento' ? progressoLeitura.concluidas_ocr : progressoLeitura.pagina - 1} />}
+        <p>A preparação é automática e decorre neste computador. Documentos digitalizados podem demorar alguns minutos.</p>
+        <button type="button" onClick={() => controloLeitura.current?.abort()}>Cancelar leitura</button>
+      </section>}
       {documento && <p>PDF em análise: <strong>{documento.ficheiro}</strong></p>}
 
+      {documento && <LeituraDocumento documento={documento} />}
       {documento && <IdentificacaoDocumento identificacao={documento.identificacao} modo={modo} />}
-      {documento && <OcrDocumento key={hashPdf} documento={documento} ficheiro={ficheiro} ocupado={ocupado}
-        setOcupado={setOcupado} carregarCopia={carregarCopia} />}
+      {documento && <details className="ferramentas-pdf"><summary>Ferramentas avançadas do PDF</summary>
+        <OcrDocumento key={hashPdf} documento={documento} ficheiro={ficheiro} ocupado={ocupado}
+          setOcupado={setOcupado} carregarCopia={carregarCopia} />
+      </details>}
 
       {documento && <section>
         <label>Tipo de análise
@@ -758,10 +776,10 @@ function App() {
                 setMensagemProjeto('Seleção sugerida aplicada. Confirme o ano e as páginas antes de iniciar a preparação.')
               } catch (e) { setErro(e.message) }
             }} />
-          <p>Confirme o ano e as páginas. A aplicação extrai os dados e verifica as somas por etapas.</p>
+          <p>As páginas e o ano são preenchidos quando existe uma sugestão única. Confirme as fontes antes de extrair; os campos sem identificação segura ficam em branco.</p>
           <div className="campos-totais">
             {[
-              ['ano', 'Ano do orçamento confirmado no PDF'],
+              ['ano', 'Ano do orçamento a confirmar no PDF'],
               ['totais', 'Página dos totais'],
               ['receitas', 'Página das categorias de receitas'],
               ['despesas', 'Página das categorias de despesas'],
@@ -846,7 +864,7 @@ function App() {
               type="button"
               onClick={analisarPagina}
               disabled={
-                Boolean(ocupado) || !paginaAtual?.texto.trim()
+                Boolean(ocupado) || !paginaLegivel
               }
             >
               {ocupado === 'analise'
@@ -859,7 +877,7 @@ function App() {
               className="botao-totais"
               onClick={extrairTotais}
               disabled={
-                Boolean(ocupado) || !paginaAtual?.texto.trim()
+                Boolean(ocupado) || !paginaLegivel
               }
             >
               {ocupado === 'totais'
@@ -868,8 +886,8 @@ function App() {
             </button>}
 
             {modo === 'orcamento' && <div style={{ marginTop: 16 }}>
-              <button type="button" disabled={Boolean(ocupado) || !paginaAtual?.texto.trim()} onClick={() => extrairCategorias('receitas')}>Extrair categorias de receitas</button>{' '}
-              <button type="button" disabled={Boolean(ocupado) || !paginaAtual?.texto.trim()} onClick={() => extrairCategorias('despesas')}>Extrair categorias de despesas</button>
+              <button type="button" disabled={Boolean(ocupado) || !paginaLegivel} onClick={() => extrairCategorias('receitas')}>Extrair categorias de receitas</button>{' '}
+              <button type="button" disabled={Boolean(ocupado) || !paginaLegivel} onClick={() => extrairCategorias('despesas')}>Extrair categorias de despesas</button>
               {erro && <p role="alert" className="erro">{erro}</p>}
               <p>No PDF de exemplo: receitas na página 8 e despesas na página 15. Os totais mantêm-se ao mudar de página.</p>
               {(ocupado === 'receitas' || ocupado === 'despesas') && <p role="status">A extrair categorias de {ocupado}...</p>}
@@ -892,6 +910,8 @@ function App() {
             <section>
               <h2>Texto extraído — página {pagina}</h2>
               <p>Confirme as tabelas e os valores no PDF original.</p>
+              {paginaAtual?.metodo_leitura === 'ocr' && <p>Texto reconhecido automaticamente a partir do conteúdo visual desta página. Confira algarismos, sinais e colunas na imagem.</p>}
+              {paginaAtual?.metodo_leitura === 'falha' && <p className="aviso">Leitura incompleta: {paginaAtual.aviso_leitura} O texto parcial abaixo não pode ser usado para extração até repetir a leitura com sucesso.</p>}
               <pre>
                 {paginaAtual?.texto || 'Página sem texto extraível.'}
               </pre>

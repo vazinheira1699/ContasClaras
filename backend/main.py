@@ -1,17 +1,18 @@
-import pymupdf
 import httpx
 import json
 import re
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pydantic import BaseModel, ValidationError
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from identificacao import identificar_documento
 from pdf_visualizacao import criar_rota_visualizacao
-from pdf_ocr import criar_rotas_ocr, ler_metadados_ocr
+from pdf_ocr import criar_rotas_ocr
+from leitura_pdf import criar_rota_leitura, ler_documento, exigir_leitura
+from starlette.concurrency import run_in_threadpool
 
 app = FastAPI(title="ContasClaras")
 criar_rota_visualizacao(app)
 criar_rotas_ocr(app)
+criar_rota_leitura(app)
 
 
 @app.get("/")
@@ -27,48 +28,8 @@ async def ler_pdf(ficheiro: UploadFile = File(...)):
             detail="Selecione um ficheiro PDF."
         )
 
-    conteudo = await ficheiro.read()
-
-    if not conteudo:
-        raise HTTPException(status_code=400, detail="O ficheiro está vazio.")
-
-    try:
-        documento = pymupdf.open(stream=conteudo, filetype="pdf")
-    except Exception:
-        raise HTTPException(
-            status_code=400,
-            detail="Não foi possível abrir o PDF. Verifique o ficheiro."
-        )
-
-    with documento:
-        if documento.needs_pass:
-            raise HTTPException(
-                status_code=400,
-                detail="Este PDF está protegido por palavra-passe."
-            )
-
-        paginas = []
-
-        for numero, pagina in enumerate(documento, start=1):
-            paginas.append({
-                "pagina": numero,
-                "texto": pagina.get_text()
-            })
-        ocr = ler_metadados_ocr(documento)
-
-    tem_texto = any(pagina["texto"].strip() for pagina in paginas)
-
-    return {
-        "ficheiro": ficheiro.filename,
-        "total_paginas": len(paginas),
-        "aviso": (
-            None if tem_texto
-            else "Não foi encontrado texto. O PDF pode ser digitalizado."
-        ),
-        "paginas": paginas,
-        "identificacao": identificar_documento(paginas),
-        "ocr": ocr,
-    }
+    conteudo = await ficheiro.read(60 * 1024 * 1024 + 1)
+    return await run_in_threadpool(ler_documento, conteudo, ficheiro.filename)
 
 @app.post("/testar-ia")
 async def testar_ia():
@@ -141,6 +102,7 @@ async def analisar_pagina(
             detail="O número de página não existe neste documento."
         )
 
+    exigir_leitura(documento, [pagina])
     texto = documento["paginas"][pagina - 1]["texto"]
 
     if not texto.strip():
@@ -273,6 +235,7 @@ async def extrair_totais(
             detail="Essa página não existe."
         )
 
+    exigir_leitura(documento, [pagina])
     texto = documento["paginas"][pagina - 1]["texto"]
 
     if not texto.strip():
@@ -552,6 +515,7 @@ def contexto_ano_categorias(documento, pagina: int, tipo: str, ano_esperado: int
         titulo = " ".join(anterior.lower().split())
         if (len(anterior.strip()) <= 500 and "orçamento inicial" in titulo
                 and nome_tipo in titulo and anos_anteriores == {str(ano_esperado)}):
+            exigir_leitura(documento, [pagina-1])
             return anterior, pagina - 1
     raise HTTPException(status_code=422, detail=(
         f"Não foi possível confirmar o ano {ano_esperado} nesta página nem num separador imediatamente anterior do mesmo tipo. "
@@ -582,8 +546,14 @@ def excluir_totais_das_rubricas(resultado: ExtracaoRubricas, texto: str):
     """
     normalizar = lambda t: ' '.join(t.casefold().split())
     linhas = {normalizar(l) for l in texto.splitlines() if l.strip()}
+    def rotulo_literal(nome):
+        if nome in linhas:
+            return True
+        # O OCR pode colocar o rótulo e as colunas numéricas na mesma linha.
+        return any(l.startswith(nome+' ') and re.fullmatch(r'[\d .,€%+\-−()]+', l[len(nome):])
+                   for l in linhas)
     excluidas = [r for r in resultado.rubricas if re.match(r'^total\b', normalizar(r.designacao))
-                 and normalizar(r.designacao) in linhas]
+                 and rotulo_literal(normalizar(r.designacao))]
     if excluidas:
         resultado.rubricas = [r for r in resultado.rubricas if r not in excluidas]
         resultado.observacoes.append('Linhas de total/subtotal excluídas da lista de capítulos: '+
@@ -598,6 +568,7 @@ async def extrair_categorias(ficheiro: UploadFile = File(...), pagina: int = 8,
     documento = await ler_pdf(ficheiro)
     if not 1 <= pagina <= documento["total_paginas"]:
         raise HTTPException(status_code=400, detail="Página inexistente.")
+    exigir_leitura(documento, [pagina])
     texto = documento["paginas"][pagina-1]["texto"]
     if not texto.strip() or len(texto) > 18000:
         raise HTTPException(status_code=400, detail="Página sem texto ou demasiado extensa para este teste.")

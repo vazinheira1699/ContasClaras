@@ -23,3 +23,10 @@ class TestRubricasOrcamento(unittest.TestCase):
         excluir_totais_das_rubricas(r,'Totalidade dos serviços\nOutras receitas correntes')
         self.assertEqual(len(r.rubricas),3)
         self.assertEqual(r.observacoes,[])
+
+    def test_total_na_mesma_linha_dos_valores_ocr_exige_restante_numerico(self):
+        r = ExtracaoRubricas.model_validate({'ano':2026,'evidencia_ano':'2026','rubricas':[
+            {'designacao':'TOTAL GERAL','valor':'150'},
+            {'designacao':'Total da receita','valor':'150'}],'observacoes':[]})
+        excluir_totais_das_rubricas(r,'TOTAL GERAL 150 100%\nTotal da receita de outro quadro 150')
+        self.assertEqual([x.designacao for x in r.rubricas],['Total da receita'])

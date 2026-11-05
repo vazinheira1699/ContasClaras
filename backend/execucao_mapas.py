@@ -4,6 +4,7 @@ Leitura estruturada complementar à extração por IA. Só reconhece o cabeçalh
 NCP26 com 13 colunas na ordem abaixo; não adivinha colunas noutros layouts e
 não soma simultaneamente capítulos, subtotais e linhas de detalhe.
 """
+from leitura_pdf import exigir_leitura
 import hashlib
 import json
 import re
@@ -236,10 +237,12 @@ def criar_rota_mapas(app, ler_pdf, converter, formatar):
             raise HTTPException(400, 'O resumo não corresponde ao nome do PDF carregado.')
         if len(set(pedido.paginas)) != len(pedido.paginas) or any(not 1 <= n <= documento['total_paginas'] for n in pedido.paginas):
             raise HTTPException(400, 'Páginas de origem do resumo inválidas.')
+        exigir_leitura(documento, pedido.paginas)
         conferir_fontes(pedido.dados, {n: documento['paginas'][n-1]['texto'] for n in pedido.paginas})
         grupos = {}
         for tipo, selecao in [('receitas', paginas_receitas), ('despesas', paginas_despesas)]:
             numeros = _paginas(selecao, documento['total_paginas'])
+            exigir_leitura(documento, numeros)
             textos = {n: documento['paginas'][n-1]['texto'] for n in numeros}
             grupos[tipo] = ler_mapa_ncp26(textos, tipo, pedido.dados.entidade, pedido.dados.data_referencia)
         if grupos['receitas'].data_inicial and grupos['despesas'].data_inicial and grupos['receitas'].data_inicial != grupos['despesas'].data_inicial:

@@ -107,7 +107,10 @@ class TestPdfOcr(unittest.TestCase):
         self.assertIn('123 456,78',leitura.json()['paginas'][1]['texto'])
         leitura_original = asyncio.run(post('/ler-pdf',files={'ficheiro':('teste.pdf',original,'application/pdf')})).json()
         self.assertIsNone(leitura_original['ocr'])
-        self.assertNotIn('123 456,78',leitura_original['paginas'][1]['texto'])
+        self.assertIn('123 456,78',leitura_original['paginas'][1]['texto'])
+        self.assertEqual(leitura_original['leitura']['paginas_ocr'],[2])
+        with pymupdf.open(stream=original,filetype='pdf') as d:
+            self.assertNotIn('123 456,78',d[1].get_text())
         # Uma segunda passagem acrescenta páginas, mantendo a proveniência.
         cumulativa, _ = criar_copia(r.content,'1')
         with pymupdf.open(stream=cumulativa,filetype='pdf') as d:
