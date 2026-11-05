@@ -3,6 +3,9 @@ import unittest
 from io import BytesIO
 
 from pptx import Presentation
+from pptx.enum.chart import XL_CHART_TYPE
+from pptx.util import Inches
+from powerpoint_estilo import PAPEL
 
 from main import (app, construir_powerpoint, PedidoPowerPoint, converter_montante, formatar_decimal)
 from test_execucao_categorias import pedido_resumo, grupo
@@ -11,6 +14,48 @@ from execucao_powerpoint import construir_powerpoint_execucao
 
 
 class TestEstiloPowerPoint(unittest.TestCase):
+    def test_design_da_referencia_e_conteudo_editavel(self):
+        for prs in self.documentos(False):
+            self.assertAlmostEqual(prs.slide_width/prs.slide_height, 1376/768, places=5)
+            for sl in prs.slides:
+                self.assertEqual(str(sl.background.fill.fore_color.rgb), PAPEL)
+                for sh in sl.shapes:
+                    if sh.has_text_frame and sh.text.strip():
+                        self.assertTrue(all(p.font.name == 'Arial' for p in sh.text_frame.paragraphs))
+                    self.assertGreaterEqual(sh.left, 0); self.assertGreaterEqual(sh.top, 0)
+                    self.assertLessEqual(sh.left+sh.width, prs.slide_width+Inches(.01))
+                    self.assertLessEqual(sh.top+sh.height, prs.slide_height+Inches(.01))
+            nomes = [sh.name for sh in prs.slides[0].shapes]
+            self.assertIn('cc-fundo-capa-topo', nomes)
+            self.assertIn('cc-capa-titulo', nomes)
+
+    def test_barras_de_execucao_preservam_a_base_e_o_executado(self):
+        prs = self.documentos(False)[0]
+        for n, previsto, executado in [(2,263012.30,144862.48),(3,363383.35,149218.17)]:
+            chart = next(sh.chart for sh in prs.slides[n].shapes if sh.has_chart)
+            self.assertEqual(chart.chart_type, XL_CHART_TYPE.BAR_STACKED)
+            self.assertAlmostEqual(chart.series[0].values[0], executado, places=2)
+            self.assertAlmostEqual(sum(s.values[0] for s in chart.series), previsto, places=2)
+            self.assertAlmostEqual(chart.value_axis.maximum_scale, previsto, places=2)
+
+    def test_saldo_negativo_base_zero_e_execucao_superior_ao_previsto(self):
+        validar = next(r.endpoint for r in app.routes if r.path == '/validar-execucao')
+        for base in ('0,00','100 000,00'):
+            p = PedidoApresentacaoExecucao(**pedido_resumo().model_dump(), confirmado=True, animacoes=False)
+            p.dados.campos['dotacoes_despesa'].valor = base
+            p.dados.campos['despesa_paga'].valor = '300 000,00'
+            p.dados.campos['saldo_execucao'].valor = '-54 766,47'
+            prs = Presentation(BytesIO(construir_powerpoint_execucao(p,converter_montante,formatar_decimal,validar)))
+            textos = '\n'.join(sh.text for sl in prs.slides for sh in sl.shapes if sh.has_text_frame)
+            self.assertIn('-54 766,47 €', textos)
+            self.assertIn('Executado superior ao previsto.', textos)
+            if base == '0,00': self.assertIn('Taxa não calculável: base zero.',textos)
+            else: self.assertIn('300,00%',textos)
+            chart = next(sh.chart for sh in prs.slides[3].shapes if sh.has_chart)
+            self.assertEqual(chart.series[1].values[0], 0)
+            for sh in prs.slides[4].shapes:
+                self.assertGreaterEqual(sh.top, 0); self.assertLessEqual(sh.top+sh.height, prs.slide_height)
+
     def documentos(self, animacoes):
         v = next(r.endpoint for r in app.routes if r.path == '/validar-execucao')
         p = PedidoApresentacaoExecucao(**pedido_resumo().model_dump(), receitas=grupo('receitas'), despesas=grupo('despesas'), confirmado=True, animacoes=animacoes)

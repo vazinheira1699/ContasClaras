@@ -1011,7 +1011,7 @@ function App() {
                 {ocupado === 'powerpoint' ? 'A gerar PowerPoint...' : 'Descarregar PowerPoint'}
               </button>
               <label className="confirmacao-execucao"><input type="checkbox" disabled={Boolean(ocupado)} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves no PowerPoint</label>
-              <p>Estilo visual com cores, números em destaque e gráficos editáveis.</p>
+              <p>Design da referência: fundo creme, cartões arredondados e gráficos editáveis.</p>
               <p>Exportação: quatro diapositivos sem categorias, ou seis com receitas e despesas cujas somas coincidam. Confirme os dados no PDF.</p>
             </div>
           )}

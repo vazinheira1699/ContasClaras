@@ -684,19 +684,20 @@ def construir_powerpoint(pedido: PedidoPowerPoint) -> bytes:
 
     def slide_base(titulo, numero, notas):
         slide = prs.slides.add_slide(prs.slide_layouts[6])
-        texto(slide, titulo, 0.65, 0.45, 12, 0.8, 32, verde)
+        texto(slide, titulo, 0.65, 0.45, 12, 0.8, 32, verde).name = 'cc-titulo'
         texto(slide, fonte, 0.65, 6.6, 11.9, 0.5, 12)
         texto(slide, f"Resumo de previsões · Por rever · {numero}/{numero_slides}", 0.65, 7.1, 12, 0.25, 11)
         slide.notes_slide.notes_text_frame.text = notas + "\n\n" + fonte
         return slide
 
-    s = slide_base("Orçamento Inicial", 1,
+    s = slide_base("Orçamento inicial\nem foco", 1,
         f"Vamos apresentar os totais previstos para {pedido.ano} de {pedido.entidade}. "
         "Esta apresentação resume as páginas selecionadas, e não o documento completo. "
         "Os valores são previsões, não montantes já recebidos ou pagos.")
-    texto(s, str(pedido.ano), 0.65, 1.65, 12, 1, 54, verde)
-    texto(s, pedido.entidade, 0.65, 3.0, 12, 1.5, 32)
-    texto(s, "Síntese dos totais previstos\nComparação com o orçamento inicial anterior", 0.65, 4.8, 12, 1.2, 24)
+    s.shapes[0].name = 'cc-capa-titulo'
+    texto(s, str(pedido.ano), 0.65, 1.65, 12, 1, 54, verde).name = 'cc-capa-periodo'
+    texto(s, 'Síntese do orçamento inicial\n'+pedido.entidade, 0.65, 3.0, 12, 1.5, 32).name = 'cc-capa-entidade'
+    texto(s, "Síntese dos totais previstos\nComparação com o orçamento inicial anterior", 0.65, 4.8, 12, 1.2, 24).name = 'cc-capa-descricao'
 
     frase_saldo = (
         "As receitas e despesas totais previstas têm o mesmo valor."
@@ -707,10 +708,13 @@ def construir_powerpoint(pedido: PedidoPowerPoint) -> bytes:
         f"Para {pedido.ano}, a receita total prevista é de {formatar_decimal(receita)} euros "
         f"e a despesa total prevista é de {formatar_decimal(despesa)} euros. "
         + frase_saldo + " A igualdade dos totais não permite concluir que não existe dívida.")
-    texto(s, "Receita total\nprevista", 0.65, 2.0, 5.6, 1.1, 28)
-    texto(s, f"{formatar_decimal(receita)} €", 0.65, 3.4, 5.6, 0.9, 40, verde)
-    texto(s, "Despesa total\nprevista", 7.0, 2.0, 5.6, 1.1, 28)
-    texto(s, f"{formatar_decimal(despesa)} €", 7.0, 3.4, 5.6, 0.9, 40, verde)
+    from powerpoint_estilo import painel
+    painel(s, .65, 1.65, 5.85, 3.45)
+    painel(s, 6.85, 1.65, 5.85, 3.45)
+    texto(s, "Receita total\nprevista", 1.0, 2.0, 5.1, 1.1, 28)
+    texto(s, f"{formatar_decimal(receita)} €", 1.0, 3.4, 5.1, 0.9, 36, verde).name = 'cc-receita'
+    texto(s, "Despesa total\nprevista", 7.2, 2.0, 5.1, 1.1, 28)
+    texto(s, f"{formatar_decimal(despesa)} €", 7.2, 3.4, 5.1, 0.9, 36, verde).name = 'cc-despesa'
     texto(s, frase_saldo, 0.65, 5.2, 12, 1.1, 23)
 
     variacao = calculos["variacao_calculada"]
@@ -720,6 +724,8 @@ def construir_powerpoint(pedido: PedidoPowerPoint) -> bytes:
         f"com a receita total prevista de {pedido.ano}, de {formatar_decimal(receita)} euros. "
         f"A diferença, calculada como ano atual menos anterior, é {calculos['diferenca_entre_anos']} euros. "
         + frase_variacao + " Confirmar que os dois valores têm o mesmo âmbito. A escala começa em zero.")
+    painel(s, .55, 1.30, 7.85, 5.10)
+    painel(s, 8.35, 1.30, 4.5, 5.10)
     dados = CategoryChartData()
     dados.categories = [str(pedido.ano_anterior), str(pedido.ano)]
     dados.add_series("Orçamento inicial (€)", [float(anterior), float(receita)])
@@ -744,13 +750,14 @@ def construir_powerpoint(pedido: PedidoPowerPoint) -> bytes:
         "A verificação aritmética não confirma a correspondência com o PDF. "
         "Antes de apresentar, confirmar anos, tipo de documento, unidades e montantes. "
         "Não tirar conclusões sobre execução, dívida ou qualidade da gestão apenas com estes totais.")
+    painel(s, .65, 1.40, 12.1, 4.9)
     texto(s,
         "Valores previstos em orçamento inicial.\n"
         "Resumo das páginas selecionadas, com os dados revistos na aplicação.\n"
         "Cálculos aritméticos efetuados pelo programa.\n"
         "Conferir os valores no PDF antes de apresentar em público.\n"
         "Estes totais não descrevem a execução nem a dívida da autarquia.",
-        0.65, 1.65, 12, 4.6, 26)
+        1.0, 1.75, 11.4, 4.1, 24)
     if pedido.receitas is not None:
         # Colocar a fonte geral no fim, depois dos dois diapositivos de categorias.
         slide_fontes_id = prs.slides._sldIdLst[-1]
@@ -767,6 +774,8 @@ def construir_powerpoint(pedido: PedidoPowerPoint) -> bytes:
             if len(valores) > 6:
                 notas += "\nRestantes rubricas agrega: " + "; ".join(nome for nome, _ in valores[5:])
             sl = slide_base(titulo, numero, notas)
+            painel(sl, .5, 1.65, 7.4, 4.7)
+            painel(sl, 7.9, 1.65, 4.9, 4.7)
             sl.notes_slide.notes_text_frame.text = notas
             # Substituir a fonte dos totais pela fonte específica destas categorias.
             for sh in sl.shapes:

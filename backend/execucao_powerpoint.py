@@ -11,11 +11,15 @@ from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE
+from pptx.enum.shapes import MSO_SHAPE, MSO_CONNECTOR
+from pptx.enum.dml import MSO_LINE_DASH_STYLE
+from pptx.enum.text import PP_ALIGN
 from pptx.util import Inches, Pt
 
 from execucao import ROTULOS
 from execucao_categorias import PedidoApresentacaoExecucao, validar_capitulos
 from execucao_mapas import comparar_mapas
+from powerpoint_estilo import painel, TURQUESA, CORAL, AZUL, AMARELO, VERDE
 
 
 def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
@@ -74,34 +78,44 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
         sl.notes_slide.notes_text_frame.text = (notas + '\n\n' + fonte + '\n' + fonte_campos(chaves))
         return sl
 
-    def grafico(sl, categorias, montantes, x=.7, y=2, w=11.8, h=3.8):
-        dados = CategoryChartData(); dados.categories = categorias
-        dados.add_series('Montante (€)', [float(v) for v in montantes])
-        chart = sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(x), Inches(y), Inches(w), Inches(h), dados).chart
-        chart.has_legend = False; chart.value_axis.minimum_scale = 0
-        chart.value_axis.maximum_scale = float(max(montantes))*1.15 if max(montantes) else 1
-        chart.value_axis.tick_labels.font.size = Pt(12)
-        chart.category_axis.tick_labels.font.size = Pt(14)
-        for ponto, cor in zip(chart.series[0].points, ['607D9B', verde]):
-            ponto.format.fill.solid(); ponto.format.fill.fore_color.rgb = RGBColor.from_string(cor)
+    def progresso(sl, previsto, executado, tipo, y, altura=.45):
+        dados = CategoryChartData(); dados.categories = ['Execução']
+        dados.add_series('Cobrado' if tipo == 'receitas' else 'Pago', [float(executado)])
+        dados.add_series('Diferença positiva face ao previsto', [float(max(previsto-executado, Decimal(0)))])
+        shape = sl.shapes.add_chart(XL_CHART_TYPE.BAR_STACKED, Inches(.98), Inches(y), Inches(11.45), Inches(altura), dados)
+        shape.name = 'cc-progresso-'+tipo
+        chart = shape.chart; chart.has_legend = False; chart.has_title = False
+        chart.value_axis.minimum_scale = 0; chart.value_axis.maximum_scale = float(max(previsto,executado,Decimal(1)))
+        chart.value_axis.visible = False; chart.category_axis.visible = False
+        chart.value_axis.has_major_gridlines = False
+        chart.plots[0].gap_width = 0; chart.plots[0].overlap = 100
+        return shape
 
-    sl = slide('Execução orçamental', notas=(
+    sl = slide('Execução orçamental\nem foco', notas=(
         f'{d.entidade}. Data de referência: {periodo}. Resumo acumulado do período indicado no documento. '
         'Não é uma prestação anual completa. A data de referência não é a data de impressão.\n'
         f'Entidade: página {d.fonte_entidade.pagina}: {d.fonte_entidade.excerto}\n'
         f'Data: página {d.fonte_data.pagina}: {d.fonte_data.excerto}'))
-    texto(sl, d.entidade, .65, 1.7, 12, 1.4, 36, verde)
-    texto(sl, f'Até {periodo}', .65, 3.35, 12, .9, 36)
-    texto(sl, 'Receitas cobradas, despesas pagas e saldo anterior separado\nResumo das páginas selecionadas', .65, 4.7, 12, 1.3, 24)
+    sl.shapes[0].name = 'cc-capa-titulo'
+    texto(sl, 'Ponto de situação financeira\n'+d.entidade, .65, 1.7, 12, 1.4, 36, verde).name = 'cc-capa-entidade'
+    texto(sl, f'Até {periodo}', .65, 3.35, 12, .9, 36).name = 'cc-capa-periodo'
+    texto(sl, 'Receitas cobradas, despesas pagas e saldo anterior separado\nResumo das páginas selecionadas', .65, 4.7, 12, 1.3, 24).name = 'cc-capa-descricao'
 
     chaves = ['receita_cobrada', 'despesa_paga', 'saldo_anterior']
     sl = slide('Visão geral do período', chaves, 'O saldo da gerência anterior não é receita nova do período. Os três montantes têm natureza diferente e não devem ser somados sem explicitar a operação.')
     nomes = ['Receita cobrada\nsem saldo anterior', 'Despesa paga\n(total líquido)', 'Saldo da gerência\nanterior']
     for i, c in enumerate(chaves):
-        x = .65 + i*4.2
-        texto(sl, nomes[i], x, 2.0, 3.65, 1.05, 25)
-        texto(sl, f'{formatar(valores[c])} €', x, 3.35, 3.65, .85, 32, verde).name = ['cc-receita', 'cc-despesa', 'cc-saldo'][i]
-    texto(sl, 'O saldo anterior entra na composição do saldo de execução.\nMantém-se separado da receita cobrada no período.', .65, 5.1, 12, 1, 23)
+        x = .65 + i*4.15
+        painel(sl, x, 1.65, 3.85, 3.6)
+        etiqueta = texto(sl, nomes[i], x+.3, 2.03, 3.25, .95, 23)
+        montante = f'{formatar(valores[c])} €'
+        valor = texto(sl, montante, x+.25, 3.25, 3.35, .85, 29 if len(montante) <= 15 else 22, verde)
+        valor.name = ['cc-receita', 'cc-despesa', 'cc-saldo'][i]
+        nota = ['Exclui o saldo anterior.', 'Pagamentos líquidos totais.', 'Valor transitado da gerência anterior.'][i]
+        detalhe = texto(sl, nota, x+.30, 4.25, 3.25, .65, 16)
+        for shape in (etiqueta,valor,detalhe):
+            for par in shape.text_frame.paragraphs: par.alignment = PP_ALIGN.CENTER
+    texto(sl, 'O saldo anterior entra na composição do saldo de execução.\nMantém-se separado da receita cobrada no período.', .85, 5.55, 11.7, .7, 20)
 
     for tipo, titulo, campos, etiquetas, indice_taxa in [
         ('receitas', 'Receitas: previsto e cobrado', ['receita_prevista', 'receita_cobrada'], ['Previsto', 'Cobrado'], 0),
@@ -113,16 +127,26 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
         nota += f"Taxa: {taxa['numerador']} / {taxa['denominador']} × 100. "
         nota += 'Não interpretar a percentagem como avaliação da qualidade da gestão. Escala do gráfico iniciada em zero.'
         sl = slide(titulo, campos, nota, paginas=sorted(set((grupo.paginas if grupo else []) + [d.campos[c].fonte.pagina for c in campos])))
-        texto(sl, ' · '.join(f'{et}: {formatar(valores[c])} €' for et, c in zip(etiquetas, campos)), .65, 1.4, 12, .6, 22)
-        frase_taxa = 'Não calculável: base zero' if taxa['percentagem'] is None else taxa['percentagem']+'%'
-        texto(sl, frase_taxa, .65, 1.95, 3.1, .7, 36, verde)
-        texto(sl, 'de execução' + (' da receita sem saldo anterior' if tipo == 'receitas' else ' da despesa face às dotações'), 3.8, 2.08, 8.8, .5, 21)
+        tem_grupo = grupo is not None
+        y_painel, h_painel = (1.40, 1.85) if tem_grupo else (2.05, 2.30)
+        painel(sl, .65, y_painel, 12.1, h_painel)
+        texto(sl, f'{etiquetas[1]}: {formatar(valores[campos[1]])} €', 1.0, y_painel+.25, 6.0, .6, 24, verde).name = 'cc-receita' if tipo == 'receitas' else 'cc-despesa'
+        texto(sl, f'{etiquetas[0]}: {formatar(valores[campos[0]])} €', 7.2, y_painel+.28, 5.1, .45, 18)
+        frase_taxa = '—' if taxa['percentagem'] is None else taxa['percentagem']+'%'
+        texto(sl, frase_taxa, 1.0, y_painel+.85, 2.1, .5, 28, verde)
+        descricao_taxa = ('Taxa não calculável: base zero.' if taxa['percentagem'] is None else
+                         ('de execução da receita sem saldo anterior' if tipo == 'receitas' else 'de execução da despesa face às dotações'))
+        texto(sl, descricao_taxa, 3.05, y_painel+.94, 9.1, .35, 17)
+        progresso(sl, valores[campos[0]], valores[campos[1]], tipo, y_painel+h_painel-.53, .40)
+        if valores[campos[1]] > valores[campos[0]]:
+            texto(sl, 'Executado superior ao previsto.', .98, 6.33, 11.45, .25, 12)
         if grupo:
             rubricas = [(r.designacao, converter(r.previsto, r.designacao), converter(r.executado, r.designacao)) for r in grupo.rubricas]
             rubricas.sort(key=lambda r: r[2], reverse=True)
             visiveis = rubricas if len(rubricas) <= 6 else rubricas[:5] + [('Restantes capítulos (agregado)', sum((r[1] for r in rubricas[5:]), Decimal(0)), sum((r[2] for r in rubricas[5:]), Decimal(0)))]
-            tabela = sl.shapes.add_table(len(visiveis)+1, 3, Inches(.65), Inches(2.8), Inches(7.5), Inches(3.4)).table
-            for col, width in zip(tabela.columns, [4.15, 1.65, 1.7]): col.width = Inches(width)
+            painel(sl, .65, 3.38, 12.1, 3.00)
+            tabela = sl.shapes.add_table(len(visiveis)+1, 3, Inches(.98), Inches(3.61), Inches(11.45), Inches(2.5)).table
+            for col, width in zip(tabela.columns, [6.55, 2.45, 2.45]): col.width = Inches(width)
             for j, titulo_coluna in enumerate(['Capítulo', etiquetas[0]+' (€)', etiquetas[1]+' (€)']): tabela.cell(0,j).text = titulo_coluna
             for i, (nome, previsto, executado) in enumerate(visiveis, 1):
                 tabela.cell(i,0).text = nome if len(nome) <= 65 else nome[:62]+'…'
@@ -131,30 +155,47 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
                 for cell in row.cells:
                     cell.margin_top = cell.margin_bottom = Inches(.025)
                     for p in cell.text_frame.paragraphs:
-                        p.font.name = 'Aptos'; p.font.size = Pt(14)
-            grafico(sl, etiquetas, [valores[c] for c in campos], 8.4, 2.8, 4.2, 3.4)
+                        p.font.name = 'Arial'; p.font.size = Pt(13)
             sl.notes_slide.notes_text_frame.text += '\n\nCapítulos completos (sem duplicar subtotais):\n' + '\n'.join(
                 f'{r.codigo} {r.designacao}: previsto {r.previsto}; executado {r.executado} € | página {r.fonte.pagina}\n{r.fonte.excerto}' for r in grupo.rubricas)
             if len(rubricas) > 6:
                 sl.notes_slide.notes_text_frame.text += '\nRestantes capítulos agrega: '+ '; '.join(r[0] for r in rubricas[5:])
         else:
-            grafico(sl, etiquetas, [valores[c] for c in campos], y=2.8, h=3.4)
+            painel(sl, .65, 5.05, 12.1, 1.1)
+            texto(sl, 'Receitas previstas e cobradas têm significados diferentes. Saldo anterior separado.' if tipo == 'receitas' else 'Dotações e pagamentos têm significados diferentes. Total pago inclui períodos anteriores.', .98, 5.34, 11.4, .5, 18)
             sl.notes_slide.notes_text_frame.text += '\nCapítulos não incluídos neste resumo.'
 
     chaves = ['saldo_anterior', 'receita_cobrada', 'despesa_paga', 'saldo_execucao']
     sl = slide('Composição do saldo de execução', chaves,
                'Cálculo: saldo anterior + receita cobrada no período − despesa paga. O saldo não representa lucro, dívida ou todas as disponibilidades de tesouraria.')
-    componentes = [('Saldo anterior', 'saldo_anterior'), ('Receita cobrada', 'receita_cobrada'), ('Despesa paga', 'despesa_paga')]
-    for i, (nome, chave) in enumerate(componentes):
-        x = .65 + i*4.25
-        texto(sl, nome, x, 2.0, 3.3, .55, 24)
-        texto(sl, f'{formatar(valores[chave])} €', x, 2.8, 3.3, .8, 30, verde).name = ['cc-saldo', 'cc-receita', 'cc-despesa'][i]
-        if i < 2:
-            texto(sl, '+' if i == 0 else '−', x+3.5, 2.8, .6, .8, 34).name = 'cc-operador'
-    texto(sl, '=', .65, 4.6, .8, .9, 44).name = 'cc-operador'
-    texto(sl, 'Saldo de execução', 1.55, 4.8, 5.3, .6, 26)
-    texto(sl, f'{formatar(valores["saldo_execucao"])} €', 7.1, 4.55, 5.4, 1, 44, verde).name = 'cc-saldo'
-    texto(sl, 'Saldo anterior + receita cobrada − despesa paga', .65, 6.0, 12, .4, 17)
+    # Diagrama financeiro editável, na composição em degraus da referência.
+    # O eixo inclui zero e eventuais saldos negativos, sem arredondar os rótulos.
+    anterior, cobrado, pago = [valores[k] for k in ('saldo_anterior','receita_cobrada','despesa_paga')]
+    saldo = valores['saldo_execucao']; acumulado = anterior+cobrado
+    minimo, maximo = min(Decimal(0),saldo), max(Decimal(0),anterior,acumulado,saldo)
+    intervalo = maximo-minimo or Decimal(1)
+    def nivel(v): return 2.05+float((maximo-v)/intervalo)*3.05
+    componentes = [('Saldo anterior',Decimal(0),anterior,anterior,AZUL,'saldo_anterior'),
+                   ('Receita cobrada',anterior,acumulado,cobrado,VERDE,'receita_cobrada'),
+                   ('Despesa paga',saldo,acumulado,pago,AMARELO,'despesa_paga'),
+                   ('Saldo de execução',Decimal(0),saldo,saldo,TURQUESA if saldo >= 0 else CORAL,'saldo_execucao')]
+    for i,(nome,base,fim,valor,cor,chave) in enumerate(componentes):
+        x = .85+i*3.17; topo, baixo = min(nivel(base),nivel(fim)), max(nivel(base),nivel(fim))
+        if i < 3:
+            ligacao = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x+2.4), Inches(nivel(fim if i < 2 else saldo)), Inches(x+3.17), Inches(nivel(fim if i < 2 else saldo)))
+            ligacao.line.color.rgb = RGBColor.from_string('A8ABAF'); ligacao.line.width = Pt(1)
+            ligacao.line.dash_style = MSO_LINE_DASH_STYLE.ROUND_DOT
+        if valor != 0:
+            barra = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(topo), Inches(2.40), Inches(baixo-topo))
+            barra.name = 'cc-diagrama-'+chave; barra.adjustments[0] = .04
+            barra.fill.solid(); barra.fill.fore_color.rgb = RGBColor.from_string(cor); barra.line.fill.background()
+        sinal = '−' if chave == 'despesa_paga' else ('+' if chave != 'saldo_execucao' else '')
+        etiqueta_valor = f'{sinal}{formatar(valor)} €'
+        rotulo = texto(sl, etiqueta_valor, x-.10, max(1.45,topo-.48), 2.65, .43, min(22,max(14,38-len(etiqueta_valor))))
+        for par in rotulo.text_frame.paragraphs: par.alignment = PP_ALIGN.CENTER; par.font.bold = True
+        etiqueta = texto(sl, nome, x-.10, 5.38, 2.65, .63, 18)
+        for par in etiqueta.text_frame.paragraphs: par.alignment = PP_ALIGN.CENTER
+    texto(sl, 'Saldo anterior + receita cobrada − despesa paga = saldo de execução', .85, 6.1, 12, .35, 16)
 
     paginas_fontes = list(pedido.paginas)
     if conferencia_mapas:
@@ -177,7 +218,8 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
         sl.notes_slide.notes_text_frame.text += '\n\n' + '\n'.join(notas)
     else:
         sl.notes_slide.notes_text_frame.text += '\n\nMapas detalhados não conferidos nesta apresentação. Apenas resumo e eventuais capítulos revistos.'
-    texto(sl, '\n'.join(f'{ROTULOS[c]} — página {d.campos[c].fonte.pagina}' for c in ROTULOS), .65, 1.5, 12, 3.7, 18)
+    painel(sl, .65, 1.40, 12.1, 3.90)
+    texto(sl, '\n'.join(f'{ROTULOS[c]} — página {d.campos[c].fonte.pagina}' for c in ROTULOS), 1.0, 1.72, 11.4, 3.15, 17)
     estado_mapas = 'Totais dos mapas conferidos; taxas e bases nas notas.' if conferencia_mapas else 'Mapas detalhados não conferidos.'
     texto(sl, 'Período parcial. Saldo anterior separado da receita do período.\n' + estado_mapas + ' Fontes e cálculos completos nas notas.', .65, 5.45, 12, 1, 19)
     from powerpoint_estilo import aplicar_estilo_visual

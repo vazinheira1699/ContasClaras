@@ -5,19 +5,84 @@ https://learn.microsoft.com/en-us/office/open-xml/presentation/working-with-anim
 Textos, gráficos, tabelas e notas mantêm-se objetos editáveis.
 """
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
+from pathlib import Path
+
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
-PAPEL = 'F8F7F2'
-TINTA = '183642'
-AZUL = '2878C7'
-VERDE = '167A68'
-CORAL = 'C45032'
-ROXO = '7152AD'
-AMARELO = 'F4CB57'
-CLARO = 'E7F2EE'
-CORES = [AZUL, CORAL, VERDE, ROXO, '946218', '397D8D']
+# Paleta e proporção da apresentação de referência (1376 × 768).
+PAPEL = 'F8F5EE'
+TINTA = '102B50'
+TEXTO = '111111'
+CINZA = '74787B'
+AZUL = '193B63'
+VERDE = '00AC91'
+CORAL = 'F37B5B'
+TURQUESA = '00A4A5'
+AMARELO = 'F3A12E'
+CLARO = 'EEF0F2'
+CORES = [TURQUESA, CORAL, AMARELO, AZUL, VERDE, 'AEB1B6']
+LARGURA = 13.4375
+ALTURA = 7.5
+ASSETS = Path(__file__).resolve().parent / 'assets' / 'tema_sousel'
+
+
+def _imagem(slide, nome, x, y, w, h):
+    shape = slide.shapes.add_picture(str(ASSETS / (nome+'.png')), Inches(x), Inches(y), Inches(w), Inches(h))
+    shape.name = 'cc-fundo-'+nome
+    # Imagens decorativas sempre atrás dos objetos editáveis.
+    slide.shapes._spTree.remove(shape._element)
+    slide.shapes._spTree.insert(2, shape._element)
+    return shape
+
+
+def painel(slide, x, y, w, h):
+    """Bordas originais da referência, sem texto, redimensionadas em nove partes."""
+    c = min(.52, w/3, h/3)
+    partes = [('painel-se',x,y,c,c), ('painel-sd',x+w-c,y,c,c),
+              ('painel-ie',x,y+h-c,c,c), ('painel-id',x+w-c,y+h-c,c,c),
+              ('painel-topo',x+c,y,w-2*c,c), ('painel-base',x+c,y+h-c,w-2*c,c),
+              ('painel-esquerda',x,y+c,c,h-2*c), ('painel-direita',x+w-c,y+c,c,h-2*c),
+              ('branco',x+c,y+c,w-2*c,h-2*c)]
+    for nome,a,b,cw,ch in partes:
+        if cw > 0 and ch > 0: _imagem(slide,nome,a,b,cw,ch)
+
+
+def _fundo(slide, capa):
+    if capa:
+        for nome,x,y,w,h in [('branco',215,195,950,452),('capa-topo',0,0,1376,195),
+                            ('capa-esquerda',0,195,215,452),('capa-direita',1165,195,211,452),
+                            ('capa-base',0,647,1376,98)]:
+            _imagem(slide,nome,x/102.4,y/102.4,w/102.4,h/102.4)
+    else:
+        # O PDF de referência é rasterizado. Evitar esticar a textura de um
+        # recorte pequeno, que introduziria riscas verticais no fundo.
+        pass
+
+
+def _posicionar(shape, x, y, w, h):
+    shape.left, shape.top, shape.width, shape.height = map(Inches, (x,y,w,h))
+
+
+def _capa(shape):
+    estilos = {
+        'cc-capa-titulo': (2.15,1.75,9.14,1.80,56,TEXTO,True),
+        'cc-capa-entidade': (2.2,3.86,9.0,1.02,26,CINZA,False),
+        'cc-capa-periodo': (3.4,5.13,6.64,.44,16,TINTA,False),
+        'cc-capa-descricao': (2.2,5.74,9.0,.43,13,CINZA,False),
+    }
+    if shape.name not in estilos: return False
+    x,y,w,h,tamanho,cor,bold = estilos[shape.name]
+    if shape.name == 'cc-capa-entidade': tamanho = 17 if len(shape.text) > 110 else (22 if len(shape.text) > 65 else 26)
+    _posicionar(shape,x,y,w,h)
+    shape.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    for p in shape.text_frame.paragraphs:
+        p.alignment = PP_ALIGN.CENTER; p.font.size = Pt(tamanho)
+        p.font.bold = bold; p.font.name = 'Arial'; p.font.color.rgb = RGBColor.from_string(cor)
+        p.space_after = Pt(0); p.space_before = Pt(0)
+        p.line_spacing = 1.0
+    return True
 
 
 def _elemento(nome, **atributos):
@@ -105,35 +170,45 @@ def _tabela(shape):
     tabela.first_row = True; tabela.horz_banding = False
     for i, row in enumerate(tabela.rows):
         for j, cell in enumerate(row.cells):
-            cell.fill.solid(); cell.fill.fore_color.rgb = RGBColor.from_string(TINTA if i == 0 else ('FFFFFF' if i % 2 else CLARO))
-            cell.margin_left = cell.margin_right = Inches(.09)
+            cell.fill.solid(); cell.fill.fore_color.rgb = RGBColor.from_string('FFFFFF' if i % 2 == 0 else 'F7F8F8')
+            cell.margin_left = cell.margin_right = Inches(.08)
+            cell.margin_top = cell.margin_bottom = Inches(.03)
             for p in cell.text_frame.paragraphs:
-                p.font.name = 'Aptos'; p.font.bold = i == 0
-                p.font.color.rgb = RGBColor.from_string('FFFFFF' if i == 0 else (TINTA if j == 0 else VERDE))
+                p.font.name = 'Arial'; p.font.bold = i == 0 or j > 0
+                p.font.color.rgb = RGBColor.from_string(TEXTO if i == 0 or j == 0 else TURQUESA)
+                p.space_after = Pt(0)
 
 
 def _grafico(shape, numero):
     chart = shape.chart
     chart.has_title = False
+    if shape.name.startswith('cc-progresso-'):
+        plot = chart._chartSpace.xpath('./c:chart/c:plotArea')[0]
+        for el in list(plot):
+            if el.tag.endswith('}layout'): plot.remove(el)
+        layout = OxmlElement('c:layout'); manual = OxmlElement('c:manualLayout'); layout.append(manual)
+        for nome, valor in [('layoutTarget','inner'),('xMode','edge'),('yMode','edge'),('wMode','factor'),('hMode','factor'),('x','0'),('y','0'),('w','1'),('h','1')]:
+            el = OxmlElement('c:'+nome); el.set('val',valor); manual.append(el)
+        plot.insert(0,layout)
     # Remover fundos/bordas predefinidos do Office, mantendo dados nativos.
     root = chart._chartSpace
     ns = '{http://schemas.openxmlformats.org/drawingml/2006/chart}'
     for existente in list(root.findall(ns+'spPr')): root.remove(existente)
     sp = OxmlElement('c:spPr'); fill = OxmlElement('a:solidFill')
-    cor = OxmlElement('a:srgbClr'); cor.set('val', PAPEL); fill.append(cor); sp.append(fill)
+    cor = OxmlElement('a:srgbClr'); cor.set('val', 'FFFFFF'); fill.append(cor); sp.append(fill)
     linha = OxmlElement('a:ln'); linha.append(OxmlElement('a:noFill')); sp.append(linha)
     root.find(ns+'chart').addnext(sp)
-    for serie in chart.series:
+    for si, serie in enumerate(chart.series):
         serie.format.line.fill.background()
         for i, ponto in enumerate(serie.points):
             ponto.format.fill.solid()
-            ponto.format.fill.fore_color.rgb = RGBColor.from_string(CORES[i % len(CORES)])
+            ponto.format.fill.fore_color.rgb = RGBColor.from_string(([VERDE if shape.name == 'cc-progresso-receitas' else CORAL, 'E6E8EA'][si] if shape.name.startswith('cc-progresso-') else CORES[i % len(CORES)]))
             ponto.format.line.fill.background()
     try:
-        chart.value_axis.tick_labels.font.name = 'Aptos'
+        chart.value_axis.tick_labels.font.name = 'Arial'
         chart.value_axis.tick_labels.font.color.rgb = RGBColor.from_string(TINTA)
         chart.value_axis.tick_labels.number_format = '#,##0'
-        chart.category_axis.tick_labels.font.name = 'Aptos'
+        chart.category_axis.tick_labels.font.name = 'Arial'
         chart.category_axis.tick_labels.font.color.rgb = RGBColor.from_string(TINTA)
         if chart.value_axis.has_major_gridlines:
             chart.value_axis.major_gridlines.format.line.color.rgb = RGBColor.from_string('D7E1DF')
@@ -143,34 +218,39 @@ def _grafico(shape, numero):
 
 
 def aplicar_estilo_visual(prs, animacoes=True):
+    prs.slide_width = Inches(LARGURA); prs.slide_height = Inches(ALTURA)
     for numero, slide in enumerate(prs.slides):
         capa = numero == 0
+        # Guardar a lista antes de acrescentar os fundos, que não recebem efeitos.
+        conteudo = list(slide.shapes)
         slide.background.fill.solid()
-        slide.background.fill.fore_color.rgb = RGBColor.from_string(TINTA if capa else PAPEL)
+        slide.background.fill.fore_color.rgb = RGBColor.from_string(PAPEL)
+        _fundo(slide, capa)
         entrada = []
-        for shape in list(slide.shapes):
+        for shape in conteudo:
             if shape.has_text_frame:
+                if capa and _capa(shape):
+                    entrada.append(shape.shape_id); continue
                 titulo = shape.top < Inches(1.1)
                 rodape = shape.top >= Inches(6.5)
                 for p in shape.text_frame.paragraphs:
-                    p.font.name = 'Aptos Display' if titulo else 'Aptos'
-                    p.font.color.rgb = RGBColor.from_string(('FFFFFF' if not rodape else 'C8DAD6') if capa else TINTA)
+                    p.font.name = 'Arial'
+                    p.font.color.rgb = RGBColor.from_string(CINZA if rodape else TEXTO)
+                    p.space_after = Pt(0)
                     if titulo:
                         p.font.bold = True
-                        if len(shape.text) <= 48: p.font.size = Pt(36)
+                        p.font.size = Pt(32 if len(shape.text) <= 65 else 28)
                     elif not rodape and p.font.size and p.font.size >= Pt(28):
                         p.font.bold = True
-                        p.font.color.rgb = RGBColor.from_string(AMARELO if capa else {
-                            'cc-receita': AZUL, 'cc-despesa': CORAL, 'cc-saldo': ROXO, 'cc-operador': TINTA
-                        }.get(shape.name, CORES[numero % len(CORES)]))
-                if not rodape and not titulo and shape.text.strip(): entrada.append(shape.shape_id)
+                        p.font.color.rgb = RGBColor.from_string({
+                            'cc-receita': TURQUESA, 'cc-despesa': CORAL, 'cc-saldo': AZUL,
+                            'cc-operador': TINTA
+                        }.get(shape.name, TINTA))
+                    if rodape: p.font.size = Pt(9)
+                if (not rodape and not titulo and shape.text.strip()) or shape.name.startswith('cc-diagrama-'):
+                    entrada.append(shape.shape_id)
             elif shape.has_table:
                 _tabela(shape); entrada.append(shape.shape_id)
             elif shape.has_chart:
                 _grafico(shape, numero); entrada.append(shape.shape_id)
-        # Regra gráfica de secção e de progresso, sem números ou métricas adicionais.
-        faixa = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(.65), Inches(1.22), Inches(1.0), Inches(.07))
-        faixa.fill.solid(); faixa.fill.fore_color.rgb = RGBColor.from_string(AMARELO if capa else CORES[numero % len(CORES)])
-        faixa.line.fill.background()
-        faixa._element.spPr.append(OxmlElement('a:effectLst'))
         animar_slide(slide, entrada, animacoes)

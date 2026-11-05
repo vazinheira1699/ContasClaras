@@ -239,7 +239,7 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
         alterarPaginas={alterarPaginasMapas} conferir={conferirMapas} erro={erroMapas}
         retirar={() => { setMapas(null); setMapasSolicitados(false); setErroMapas(''); setConfirmado(false) }} />
       <h3>Apresentação de execução</h3>
-      <p>Estilo visual com cores, números em destaque e gráficos editáveis.</p>
+      <p>Design da referência: fundo creme, cartões arredondados e gráficos editáveis.</p>
       <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves no PowerPoint</label>
       <p>Seis diapositivos editáveis. Pode exportar só os totais; se extrair capítulos, devem estar presentes e verificadas as duas colunas de receitas e despesas.</p>
       <button disabled={bloqueado} onClick={verificarTudo}>
