@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import './App.css'
 import Execucao from './Execucao'
+import IdentificacaoDocumento, { SugestoesPaginas } from './IdentificacaoDocumento'
+import { configurarOrcamento } from './identificacaoProjeto'
 
 
 function GraficoOrcamento({ totais }) {
@@ -694,9 +696,29 @@ function App() {
         </button>
       </form>
 
+      {documento && <IdentificacaoDocumento identificacao={documento.identificacao} modo={modo} />}
+
+      {documento && <section>
+        <label>Tipo de análise
+          <select value={modo} disabled={Boolean(ocupado)} onChange={(e) => setModo(e.target.value)}>
+            <option value="orcamento">Orçamento Inicial</option>
+            <option value="execucao">Execução orçamental</option>
+          </select>
+        </label>
+        <p>A seleção escolhe o percurso de revisão; confirme o tipo no próprio PDF.</p>
+      </section>}
+
       {documento && modo === 'orcamento' && (
         <section>
           <h2>Preparar apresentação</h2>
+          <SugestoesPaginas identificacao={documento.identificacao} modo="orcamento" ocupado={Boolean(ocupado)}
+            aplicar={(secao, candidato) => {
+              try {
+                const config = configurarOrcamento(configPreparacao, secao, candidato, documento.total_paginas)
+                setConfigPreparacao(config); setPreparacao(null); setErro('')
+                setMensagemProjeto('Seleção sugerida aplicada. Confirme o ano e as páginas antes de iniciar a preparação.')
+              } catch (e) { setErro(e.message) }
+            }} />
           <p>Confirme o ano e as páginas. A aplicação extrai os dados e verifica as somas por etapas.</p>
           <div className="campos-totais">
             {[
@@ -747,15 +769,6 @@ function App() {
         </p>
       )}
 
-      {documento && <section>
-        <label>Tipo de análise
-          <select value={modo} disabled={Boolean(ocupado)} onChange={(e) => setModo(e.target.value)}>
-            <option value="orcamento">Orçamento Inicial</option>
-            <option value="execucao">Execução orçamental</option>
-          </select>
-        </label>
-        <p>A seleção escolhe o percurso de revisão; confirme o tipo no próprio PDF.</p>
-      </section>}
       {documento && <div hidden={modo !== 'execucao'}>
         <Execucao key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />
       </div>}

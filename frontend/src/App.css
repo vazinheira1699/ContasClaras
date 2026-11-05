@@ -143,3 +143,15 @@ textarea { width: 100%; font: inherit; }
 fieldset { margin: 20px 0; border: 1px solid #b8c4d4; padding: 16px; }
 .confirmacao-execucao { display: flex; gap: 12px; align-items: flex-start; margin-top: 24px; }
 .confirmacao-execucao input { width: auto; margin: 4px 0 0; }
+
+.tabela-mapas { overflow-x: auto; margin: 20px 0; }
+.tabela-mapas table { width: 100%; border-collapse: collapse; }
+.tabela-mapas caption { text-align: left; font-weight: bold; padding-bottom: 12px; }
+.tabela-mapas th, .tabela-mapas td { padding: 12px; border-bottom: 1px solid #dde3eb; text-align: left; }
+.tabela-mapas thead { background: #edf4f3; }
+.tabela-mapas td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mapas-execucao > button { margin: 4px 8px 4px 0; }
+
+.sugestoes-paginas { margin-bottom: 24px; }
+.sugestoes-paginas article { border-left: 3px solid #12695c; padding-left: 16px; margin-bottom: 16px; }
+.sugestoes-paginas button { text-align: left; }

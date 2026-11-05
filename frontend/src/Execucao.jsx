@@ -2,7 +2,10 @@ import { useState } from 'react'
 
 import CategoriasExecucao from './CategoriasExecucao'
 import GraficoExecucao from './GraficoExecucao'
-import { camposExecucao as campos, conferirProjetoExecucao, conferirCategoriasExecucao, pendenciasExportacaoExecucao } from './execucaoProjeto'
+import MapasExecucao from './MapasExecucao'
+import { SugestoesPaginas } from './IdentificacaoDocumento'
+import { paginasSugeridas } from './identificacaoProjeto'
+import { camposExecucao as campos, conferirProjetoExecucao, conferirCategoriasExecucao, conferirEstadoMapas, pendenciasExportacaoExecucao } from './execucaoProjeto'
 
 async function pedido(url, body, multipart = false) {
   const resposta = await fetch(url, {
@@ -30,12 +33,17 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
   const [confirmado, setConfirmado] = useState(false)
   const [animacoes, setAnimacoes] = useState(true)
   const [validacao, setValidacao] = useState(null)
+  const [paginasMapas, setPaginasMapas] = useState({ receitas: '10,11,12,13', despesas: '15,16,17,18,19' })
+  const [mapas, setMapas] = useState(null)
+  const [mapasSolicitados, setMapasSolicitados] = useState(false)
+  const [erroMapas, setErroMapas] = useState('')
   const [erro, setErro] = useState('')
   const [mensagem, setMensagem] = useState('')
   const bloqueado = Boolean(ocupado)
   const alterar = (transformar) => {
     setResumo((r) => ({ ...r, dados: transformar(r.dados), estado: 'Por rever' }))
     setValidacao(null); setMensagem(''); setErro(''); setConfirmado(false)
+    setMapas(null); setErroMapas('')
     setCategorias((c) => Object.fromEntries(Object.entries(c).map(([t, g]) => [t, g ? { ...g, verificacao: null } : null])))
   }
   const alterarPeriodo = (campo, valor) => {
@@ -50,6 +58,7 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
       const form = new FormData(); form.append('ficheiro', ficheiro)
       const resultado = await pedido(`/api/extrair-execucao?paginas=${encodeURIComponent(paginas)}`, form, true)
       setResumo(resultado)
+      setMapas(null); setErroMapas('')
       setCategorias({ receitas: null, despesas: null })
     } catch (e) { setErro(e.message) }
     finally { setOcupado('') }
@@ -71,9 +80,12 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
       const projeto = JSON.parse((await file.text()).replace(/^\uFEFF/, ''))
       const resultado = conferirProjetoExecucao(projeto, documento, hashPdf)
       const grupos = conferirCategoriasExecucao(projeto, documento, resultado)
+      const conferencia = conferirEstadoMapas(projeto)
       setResumo(resultado); setCategorias(grupos); setPaginas(resultado.paginas.join(',')); setValidacao(null); setConfirmado(false)
+      setMapas(null); setMapasSolicitados(conferencia?.solicitados ?? false); setErroMapas('')
+      setPaginasMapas(conferencia?.paginas ?? { receitas: '10,11,12,13', despesas: '15,16,17,18,19' })
       setPaginasCategorias({ receitas: grupos.receitas?.paginas.join(',') ?? '2', despesas: grupos.despesas?.paginas.join(',') ?? '4' })
-      setMensagem('Projeto reaberto. Reveja as fontes e volte a verificar os cálculos.')
+      setMensagem('Projeto reaberto. Reveja as fontes e volte a verificar os cálculos.' + (conferencia?.solicitados ? ' Volte também a conferir os mapas no PDF.' : ''))
     } catch (e) { setErro(e.message) }
     finally { input.value = ''; setOcupado('') }
   }
@@ -101,7 +113,32 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
     finally { setOcupado('') }
   }
   const algumGrupo = categorias.receitas || categorias.despesas
-  const pendencias = pendenciasExportacaoExecucao(validacao, categorias)
+  const pendencias = pendenciasExportacaoExecucao(validacao, categorias, mapasSolicitados, mapas)
+  async function lerMapas() {
+    const form = new FormData(); form.append('ficheiro', ficheiro); form.append('resumo', JSON.stringify(resumo))
+    const params = new URLSearchParams({ paginas_receitas: paginasMapas.receitas, paginas_despesas: paginasMapas.despesas })
+    const resultado = await pedido(`/api/conferir-mapas-execucao?${params}`, form, true)
+    if (resultado.mapas.pdf_sha256 !== hashPdf) throw new Error('A conferência não corresponde ao PDF carregado.')
+    return resultado
+  }
+  async function conferirMapas() {
+    setOcupado('execucao-mapas'); setErro(''); setErroMapas(''); setMapasSolicitados(true); setMapas(null); setConfirmado(false)
+    try { setMapas(await lerMapas()) }
+    catch (e) { setErroMapas(e.message) }
+    finally { setOcupado('') }
+  }
+  function alterarPaginasMapas(tipo, valor) {
+    setPaginasMapas((p) => ({ ...p, [tipo]: valor })); setMapas(null); setErroMapas(''); setConfirmado(false)
+  }
+  function aplicarSugestao(secao, candidato) {
+    try {
+      const valor = paginasSugeridas(candidato, documento.total_paginas, secao.includes('_mapa_') ? 12 : 8)
+      if (secao === 'execucao_resumo') setPaginas(valor)
+      else if (secao.startsWith('execucao_mapa_')) alterarPaginasMapas(secao.slice('execucao_mapa_'.length), valor)
+      else if (secao === 'execucao_receitas' || secao === 'execucao_despesas') setPaginasCategorias((p) => ({ ...p, [secao.slice('execucao_'.length)]: valor }))
+      setMensagem('Seleção sugerida aplicada. Confirme as páginas e o período antes de iniciar a operação.'); setErro('')
+    } catch (e) { setErro(e.message) }
+  }
   async function verificarTudo() {
     if (bloqueado || !resumo) return
     setOcupado('execucao-validacoes'); setErro(''); setValidacao(null)
@@ -117,6 +154,11 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
           setCategorias((c) => ({ ...c, [tipo]: { ...c[tipo], verificacao } }))
         } catch (e) { erros.push(`Capítulos de ${tipo}: ${e.message}`) }
       }
+      if (mapasSolicitados) {
+        setMapas(null); setErroMapas('')
+        try { setMapas(await lerMapas()) }
+        catch (e) { setErroMapas(e.message); erros.push(`Mapas: ${e.message}`) }
+      }
       if (erros.length) setErro(erros.join(' '))
     } catch (e) { setErro(`Resumo: ${e.message}`) }
     finally { setOcupado('') }
@@ -126,7 +168,8 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
     setOcupado('execucao-powerpoint'); setErro('')
     try {
       const resposta = await fetch('/api/gerar-powerpoint-execucao', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...resumo, receitas: categorias.receitas, despesas: categorias.despesas, confirmado, animacoes }) })
+        body: JSON.stringify({ ...resumo, receitas: categorias.receitas, despesas: categorias.despesas, confirmado, animacoes,
+          mapas_solicitados: mapasSolicitados, mapas: mapas?.mapas ?? null, pdf_sha256: hashPdf }) })
       if (!resposta.ok) {
         const d = await resposta.json().catch(() => null)
         throw new Error(typeof d?.detail === 'string' ? d.detail : 'Não foi possível gerar a apresentação. Verifique os campos e as fontes.')
@@ -139,6 +182,7 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
   }
   return <section>
     <h2>Execução orçamental — resumo</h2>
+    <SugestoesPaginas identificacao={documento.identificacao} modo="execucao" ocupado={bloqueado} aplicar={aplicarSugestao} />
     <p>Selecione as páginas com o resumo acumulado. Para Sousel: páginas físicas 2, 3, 4 e 5.</p>
     <label>Páginas a extrair (separadas por vírgulas)
       <input value={paginas} disabled={bloqueado} onChange={(e) => setPaginas(e.target.value)} />
@@ -146,7 +190,7 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
     <p>Uma nova extração substitui o resumo quando terminar com sucesso. Guarde o JSON para conservar o trabalho atual.</p>
     <button disabled={bloqueado} onClick={extrair}>Extrair resumo de execução</button>
     <label>Reabrir projeto de execução (.json)<input type="file" accept=".json,application/json" disabled={bloqueado} onChange={importar} /></label>
-    {ocupado.startsWith('execucao') && <p role="status">Operação de execução em curso. A extração com qwen3:14b local pode demorar alguns minutos.</p>}
+    {ocupado.startsWith('execucao') && <p role="status">Operação de execução em curso.{['execucao', 'execucao-receitas', 'execucao-despesas'].includes(ocupado) && ' A extração com qwen3:14b local pode demorar alguns minutos.'}</p>}
     {erro && <p role="alert" className="erro">{erro}</p>}
     {mensagem && <p role="status">{mensagem}</p>}
     {resumo && <>
@@ -167,7 +211,8 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
         </fieldset>
       })}
       {resumo.dados.observacoes.map((o, i) => <p key={i}>{o}</p>)}
-      <button disabled={bloqueado || !hashPdf} onClick={() => guardar({ versao_formato: 5, modo: 'execucao', pdf_sha256: hashPdf, resumo, categorias, guardado_em: new Date().toISOString() }, 'contasclaras-execucao.json')}>Guardar projeto de execução</button>{' '}
+      <button disabled={bloqueado || !hashPdf} onClick={() => guardar({ versao_formato: 6, modo: 'execucao', pdf_sha256: hashPdf, resumo, categorias,
+        conferencia_mapas: { solicitados: mapasSolicitados, paginas: paginasMapas, dados: mapas }, guardado_em: new Date().toISOString() }, 'contasclaras-execucao.json')}>Guardar projeto de execução</button>{' '}
       <button disabled={bloqueado} onClick={validar}>Verificar cálculos de execução</button>
       {validacao && <div role="status">
         <h3>Conferência dos totais</h3>
@@ -188,6 +233,9 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
         alterar={(indice, campo, valor) => editarGrupo(tipo, (g) => ({ ...g, rubricas: g.rubricas.map((r, i) => i === indice ? { ...r, [campo]: valor } : r) }))}
         adicionar={() => editarGrupo(tipo, (g) => ({ ...g, rubricas: [...g.rubricas, { codigo: '', designacao: '', previsto: null, executado: null, fonte: null }] }))}
         remover={(indice) => editarGrupo(tipo, (g) => ({ ...g, rubricas: g.rubricas.filter((_, i) => i !== indice) }))} />)}
+      <MapasExecucao conferencia={mapas} solicitado={mapasSolicitados} paginas={paginasMapas} ocupado={bloqueado}
+        alterarPaginas={alterarPaginasMapas} conferir={conferirMapas} erro={erroMapas}
+        retirar={() => { setMapas(null); setMapasSolicitados(false); setErroMapas(''); setConfirmado(false) }} />
       <h3>Apresentação de execução</h3>
       <p>Estilo visual com cores, números em destaque e gráficos editáveis.</p>
       <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves no PowerPoint</label>

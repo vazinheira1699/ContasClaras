@@ -5,6 +5,7 @@ import re
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pydantic import BaseModel, ValidationError
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from identificacao import identificar_documento
 
 app = FastAPI(title="ContasClaras")
 
@@ -59,7 +60,8 @@ async def ler_pdf(ficheiro: UploadFile = File(...)):
             None if tem_texto
             else "Não foi encontrado texto. O PDF pode ser digitalizado."
         ),
-        "paginas": paginas
+        "paginas": paginas,
+        "identificacao": identificar_documento(paginas),
     }
 
 @app.post("/testar-ia")

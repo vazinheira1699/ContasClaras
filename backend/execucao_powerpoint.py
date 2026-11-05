@@ -15,6 +15,7 @@ from pptx.util import Inches, Pt
 
 from execucao import ROTULOS
 from execucao_categorias import PedidoApresentacaoExecucao, validar_capitulos
+from execucao_mapas import comparar_mapas
 
 
 def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
@@ -23,6 +24,13 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
     calculos = validar_resumo(pedido)
     if not calculos['coincide']:
         raise HTTPException(400, 'Os totais ou o saldo de execução não coincidem. Corrija antes de exportar.')
+    conferencia_mapas = None
+    if pedido.mapas_solicitados or pedido.mapas is not None:
+        if pedido.mapas is None or pedido.pdf_sha256 is None:
+            raise HTTPException(400, 'Volte a conferir os mapas detalhados antes de exportar, ou retire explicitamente essa conferência.')
+        conferencia_mapas = comparar_mapas(pedido, pedido.mapas, converter, formatar, pedido.pdf_sha256)
+        if not conferencia_mapas['coincide']:
+            raise HTTPException(400, 'Existem diferenças entre os mapas detalhados e o resumo. Reveja-as antes de exportar.')
     if (pedido.receitas is None) != (pedido.despesas is None):
         raise HTTPException(400, 'Envie ambos os grupos de capítulos ou nenhum.')
     for tipo in ('receitas', 'despesas'):
@@ -88,7 +96,7 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
 
     chaves = ['receita_cobrada', 'despesa_paga', 'saldo_anterior']
     sl = slide('Visão geral do período', chaves, 'O saldo da gerência anterior não é receita nova do período. Os três montantes têm natureza diferente e não devem ser somados sem explicitar a operação.')
-    nomes = ['Receita cobrada\nno período', 'Despesa paga\nno período', 'Saldo da gerência\nanterior']
+    nomes = ['Receita cobrada\nsem saldo anterior', 'Despesa paga\n(total líquido)', 'Saldo da gerência\nanterior']
     for i, c in enumerate(chaves):
         x = .65 + i*4.2
         texto(sl, nomes[i], x, 2.0, 3.65, 1.05, 25)
@@ -148,10 +156,30 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
     texto(sl, f'{formatar(valores["saldo_execucao"])} €', 7.1, 4.55, 5.4, 1, 44, verde).name = 'cc-saldo'
     texto(sl, 'Saldo anterior + receita cobrada − despesa paga', .65, 6.0, 12, .4, 17)
 
+    paginas_fontes = list(pedido.paginas)
+    if conferencia_mapas:
+        paginas_fontes += pedido.mapas.receitas.paginas + pedido.mapas.despesas.paginas
     sl = slide('Fontes e limites', list(ROTULOS),
-               'Os cálculos são recalculados no servidor. As verificações aritméticas não certificam a correspondência entre valor e coluna. Não inferir causas de variações, qualidade da gestão, dívida ou lucro.\n' + '\n'.join(d.observacoes))
+               'Os cálculos são recalculados no servidor. As verificações aritméticas não certificam a correspondência entre valor e coluna. Não inferir causas de variações, qualidade da gestão, dívida ou lucro.\n' + '\n'.join(d.observacoes), paginas=paginas_fontes)
+    if conferencia_mapas:
+        notas = ['Conferência adicional dos mapas detalhados — totais coincidentes.']
+        for mapa in (pedido.mapas.receitas, pedido.mapas.despesas):
+            notas.append(f'{mapa.tipo}: páginas {", ".join(map(str, mapa.paginas))}; data final {mapa.data_referencia}; data inicial {mapa.data_inicial or "não preenchida"}.')
+            for fonte in mapa.cabecalhos + [mapa.total.fonte] + ([mapa.saldo_anterior.fonte] if mapa.saldo_anterior else []):
+                notas.append(f'Página {fonte.pagina}:\n{fonte.excerto}')
+        for v in conferencia_mapas['verificacoes']:
+            notas.append(f'{v["nome"]}: mapa {v["mapa"]} €; resumo {v["resumo"]} €; diferença {v["diferenca"]} €. {v["formula"]}.')
+        for v in conferencia_mapas['internos']:
+            notas.append(f'{v["nome"]}: períodos anteriores {v["anteriores"]} € + corrente {v["corrente"]} € = {v["calculado"]} €; total publicado {v["publicado"]} €. Página {v["fonte"]["pagina"]}.')
+        for t in conferencia_mapas['taxas']:
+            notas.append(f'{t["nome"]}: taxa publicada (período corrente) {t["publicada"]}%; corrente {t["numerador_corrente"]} / {t["base"]} = {t["calculada_corrente"] or "não calculável"}%; total {t["numerador_total"]} / {t["base"]} = {t["calculada_total"] or "não calculável"}%. Página {t["fonte"]["pagina"]}.')
+        notas.extend(conferencia_mapas['observacoes'])
+        sl.notes_slide.notes_text_frame.text += '\n\n' + '\n'.join(notas)
+    else:
+        sl.notes_slide.notes_text_frame.text += '\n\nMapas detalhados não conferidos nesta apresentação. Apenas resumo e eventuais capítulos revistos.'
     texto(sl, '\n'.join(f'{ROTULOS[c]} — página {d.campos[c].fonte.pagina}' for c in ROTULOS), .65, 1.5, 12, 3.7, 18)
-    texto(sl, 'Período parcial. Previsto e executado têm significados diferentes.\nSaldo anterior separado da receita do período. Fontes e cálculos completos nas notas.', .65, 5.45, 12, 1, 19)
+    estado_mapas = 'Totais dos mapas conferidos; taxas e bases nas notas.' if conferencia_mapas else 'Mapas detalhados não conferidos.'
+    texto(sl, 'Período parcial. Saldo anterior separado da receita do período.\n' + estado_mapas + ' Fontes e cálculos completos nas notas.', .65, 5.45, 12, 1, 19)
     from powerpoint_estilo import aplicar_estilo_visual
     aplicar_estilo_visual(prs, pedido.animacoes)
     saida = BytesIO(); prs.save(saida)

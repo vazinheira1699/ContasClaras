@@ -11,8 +11,8 @@ export const camposExecucao = {
 
 
 export function conferirProjetoExecucao(projeto, documento, hashPdf) {
-  if (![4, 5].includes(projeto?.versao_formato) || projeto?.modo !== 'execucao' || !/^[a-f0-9]{64}$/.test(projeto.pdf_sha256 ?? '') || projeto.pdf_sha256 !== hashPdf) {
-    throw new Error('Selecione um projeto de execução versão 4 ou 5 associado a este PDF.')
+  if (![4, 5, 6].includes(projeto?.versao_formato) || projeto?.modo !== 'execucao' || !/^[a-f0-9]{64}$/.test(projeto.pdf_sha256 ?? '') || projeto.pdf_sha256 !== hashPdf) {
+    throw new Error('Selecione um projeto de execução versão 4, 5 ou 6 associado a este PDF.')
   }
   const resumo = projeto.resumo
   const texto = (v, max) => typeof v === 'string' && v.length <= max
@@ -77,7 +77,7 @@ export function numeroExecucao(valor) {
 
 // A revisão humana e as verificações aritméticas são estados independentes.
 // Ambos são necessários para exportar; assinalar a revisão não valida cálculos.
-export function pendenciasExportacaoExecucao(validacao, categorias) {
+export function pendenciasExportacaoExecucao(validacao, categorias, mapasSolicitados = false, mapas = null) {
   const pendencias = []
   if (!validacao) pendencias.push('Verifique os cálculos do resumo.')
   else if (!validacao.coincide) pendencias.push('Corrija as diferenças nos totais ou no saldo, indicadas na Conferência dos totais.')
@@ -89,5 +89,24 @@ export function pendenciasExportacaoExecucao(validacao, categorias) {
       else if (!grupo.verificacao.coincide) pendencias.push(`Corrija os capítulos de ${tipo}: uma ou ambas as somas não coincidem com o resumo.`)
     }
   }
+  if (mapasSolicitados) {
+    if (!mapas) pendencias.push('Confira novamente os mapas detalhados, ou retire essa conferência da apresentação.')
+    else if (!mapas.resultado?.coincide) pendencias.push('Reveja as diferenças entre os mapas detalhados e o resumo.')
+  }
   return pendencias
+}
+
+export function conferirEstadoMapas(projeto) {
+  if (projeto.versao_formato !== 6) return null
+  const c = projeto.conferencia_mapas
+  if (!c || typeof c.solicitados !== 'boolean') throw new Error('Estado de conferência dos mapas inválido.')
+  const paginas = {}
+  for (const tipo of ['receitas', 'despesas']) {
+    const valor = c.paginas?.[tipo]
+    if (typeof valor !== 'string' || valor.length > 100) throw new Error('Seleção de páginas dos mapas inválida.')
+    // São entradas editáveis, não páginas já verificadas; o servidor valida-as ao ler o PDF.
+    paginas[tipo] = valor
+  }
+  // Os resultados guardados nunca são reutilizados como uma validação atual.
+  return { solicitados: c.solicitados, paginas }
 }

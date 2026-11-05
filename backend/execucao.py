@@ -261,3 +261,6 @@ def criar_rotas(app, ler_pdf, converter, formatar):
 
     from execucao_categorias import criar_rotas_categorias
     criar_rotas_categorias(app, ler_pdf, converter, formatar, validar_execucao)
+
+    from execucao_mapas import criar_rota_mapas
+    criar_rota_mapas(app, ler_pdf, converter, formatar)

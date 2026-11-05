@@ -23,8 +23,31 @@ test('importação associa ao conteúdo do PDF e descarta verificações antigas
 })
 test('PDF diferente ou versão desconhecida não é importado', () => {
   assert.throws(() => conferirProjetoExecucao(projeto(), documento, 'b'.repeat(64)))
-  const p = projeto(); p.versao_formato = 6
+  const p = projeto(); p.versao_formato = 7
   assert.throws(() => conferirProjetoExecucao(p, documento, hash))
+})
+
+test('versão 6 conserva seleção dos mapas mas descarta validações guardadas', async () => {
+  const { conferirEstadoMapas } = await import('./execucaoProjeto.js')
+  const p = projeto(); p.versao_formato = 6
+  p.conferencia_mapas = { solicitados: true, paginas: { receitas: '10,11,12,13', despesas: '15,16,17,18,19' }, dados: { resultado: { coincide: true } } }
+  assert.equal(conferirProjetoExecucao(p, documento, hash).estado, 'Por rever')
+  assert.deepEqual(conferirEstadoMapas(p), { solicitados: true, paginas: p.conferencia_mapas.paginas })
+  p.conferencia_mapas.paginas.receitas = ''
+  assert.equal(conferirEstadoMapas(p).paginas.receitas, '') // Entrada editável; não é uma conferência aprovada.
+  p.conferencia_mapas.solicitados = 'true'
+  assert.throws(() => conferirEstadoMapas(p))
+  p.versao_formato = 5
+  assert.equal(conferirEstadoMapas(p), null)
+})
+
+test('conferência pedida e posteriormente invalidada impede a exportação', async () => {
+  const { pendenciasExportacaoExecucao } = await import('./execucaoProjeto.js')
+  const v = { coincide: true }, c = { receitas: null, despesas: null }
+  assert.equal(pendenciasExportacaoExecucao(v, c, true, null).length, 1)
+  assert.equal(pendenciasExportacaoExecucao(v, c, true, { resultado: { coincide: false } }).length, 1)
+  assert.deepEqual(pendenciasExportacaoExecucao(v, c, true, { resultado: { coincide: true } }), [])
+  assert.deepEqual(pendenciasExportacaoExecucao(v, c, false, null), [])
 })
 test('páginas inexistentes, repetidas e fontes fora da seleção são rejeitadas', () => {
   for (const paginas of [[2, 26], [2, 2], []]) {

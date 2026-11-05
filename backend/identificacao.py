@@ -1,0 +1,151 @@
+"""Sugestões locais de páginas por títulos/cabeçalhos; não extrai montantes.
+
+A ausência de uma sugestão nunca é preenchida com números de página fixos.
+A decisão sobre o tipo e a revisão financeira continuam a cargo do utilizador.
+"""
+import re
+import unicodedata
+from datetime import date
+
+SECOES = ('orcamento_totais', 'orcamento_receitas', 'orcamento_despesas',
+          'execucao_resumo', 'execucao_receitas', 'execucao_despesas',
+          'execucao_mapa_receitas', 'execucao_mapa_despesas')
+MESES = 'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split()
+NUMERO = re.compile(r'-?(?:\d+|\d{1,3}(?:[ .]\d{3})+),\d{2}')
+ANO = re.compile(r'orcamento inicial(?: de (?:receita|despesa))?\s+(19\d{2}|20\d{2}|21\d{2}|2200)\b')
+
+
+def normalizar(texto):
+    return ' '.join(''.join(c for c in unicodedata.normalize('NFD', texto) if not unicodedata.combining(c)).lower().split())
+
+
+def fonte(pagina, excerto):
+    return {'pagina': pagina, 'excerto': excerto}
+
+
+def referencia_data(linhas):
+    """Só cabeçalho de situação financeira, capa ou Data inicial/Final NCP26.
+
+    Datas de impressão, citações legais e datas de projetos não são referências.
+    """
+    capa = any(normalizar(l) == 'informacao da situacao financeira' for l in linhas[:5])
+    ncp26 = any('demonstracao de execucao orcamental' in normalizar(l) and 'ncp26' in normalizar(l) for l in linhas[:5])
+    data_extenso = r'\b(\d{1,2}) de ('+'|'.join(MESES)+r') de (\d{4})\b'
+    for linha in linhas[:8]:
+        t = normalizar(linha)
+        if ncp26 and t.startswith('data inicial:'):
+            m = re.search(r'final:\s*(\d{2})/(\d{2})/(\d{4})\b', t)
+            partes = (int(m[3]), int(m[2]), int(m[1])) if m else None
+        elif t.startswith('situacao financeira') or (capa and re.fullmatch(data_extenso, t)):
+            m = re.search(data_extenso, t)
+            partes = (int(m[3]), MESES.index(m[2])+1, int(m[1])) if m else None
+        else:
+            continue
+        if partes:
+            try: return date(*partes).isoformat(), linha
+            except ValueError: continue
+    return None, None
+
+
+def total_publicado(linhas):
+    # Marcador de fim de mapa; não interpretar nem somar os valores.
+    return any(l == 'Total' and len(linhas[i+1:i+14]) == 13 and
+               all(NUMERO.fullmatch(v) for v in linhas[i+1:i+14])
+               for i, l in enumerate(linhas))
+
+
+def agrupar(registos):
+    grupos = []
+    for r in registos:
+        if (not grupos or r['pagina'] != grupos[-1][-1]['pagina']+1 or
+                r['ambito'] != grupos[-1][-1]['ambito'] or grupos[-1][-1]['fim']):
+            grupos.append([])
+        grupos[-1].append(r)
+    return grupos
+
+
+def candidato(registos, ano=None):
+    return {'paginas': [r['pagina'] for r in registos], 'ano': ano,
+            'data_referencia': registos[0].get('data'),
+            'evidencias': [r['fonte'] for r in registos]}
+
+
+def identificar_documento(paginas):
+    secoes = {s: [] for s in SECOES}
+    entidades, referencias, sem_texto = [], [], []
+    resumos, mapas = [], {'receitas': [], 'despesas': []}
+    anteriores = []
+    pagina_anterior = None
+    def referencia(tipo, valor, origem):
+        if not any(r['tipo'] == tipo and r['valor'] == valor for r in referencias):
+            referencias.append({'tipo': tipo, 'valor': valor, 'fonte': origem})
+    for p in paginas:
+        n, texto = p['pagina'], p['texto']
+        linhas = [l.strip() for l in texto.splitlines() if l.strip()]
+        if not linhas:
+            sem_texto.append(n); anteriores = []; continue
+        normalizadas = [normalizar(l) for l in linhas]
+        t, titulo = normalizar(texto), normalizadas[0]
+        entidade = None
+        for l in linhas[:5]:
+            if re.fullmatch(r'(?:freguesia (?:de|da|do|das|dos)|uniao (?:de |das )?freguesias de|municipio de|camara municipal de) .{2,130}', normalizar(l)):
+                entidade = l
+                if not any(normalizar(e['valor']) == normalizar(l) for e in entidades):
+                    entidades.append({'valor': l, 'fonte': fonte(n, l)})
+                break
+        data, excerto_data = referencia_data(linhas)
+        if data: referencia('data_execucao', data, fonte(n, excerto_data))
+        ano = None
+        for l in linhas[:5]:
+            m = ANO.search(normalizar(l))
+            if m:
+                ano = int(m[1]); referencia('ano_orcamento', ano, fonte(n, l)); break
+        origem = fonte(n, '\n'.join(linhas[:min(3, len(linhas))]))
+        registo = {'pagina': n, 'fonte': origem, 'data': data, 'fim': False,
+                   'ambito': (normalizar(entidade or ''), data)}
+        codigos = bool(re.search(r'(?m)^\d{2}0{8}\s*$', texto))
+        tabela = 'codigo descricao previsto' in t
+        # Totais dos orçamentos: título próprio e tabela com ambas as naturezas.
+        if (re.fullmatch(r'analise orcamento inicial(?: \d{4})?', titulo) and
+                all(palavra in t for palavra in ('receitas montante despesas montante', 'total')) and
+                sum(bool(NUMERO.fullmatch(l)) for l in linhas) >= 2):
+            secoes['orcamento_totais'].append(candidato([registo], ano))
+        for tipo, singular in [('receitas', 'receita'), ('despesas', 'despesa')]:
+            if re.fullmatch(rf'analise orcamento inicial de {singular}(?: \d{{4}})?', titulo) and tabela and codigos:
+                c = candidato([registo], ano)
+                # Ano só emprestado de um separador imediatamente anterior do mesmo tipo.
+                for l in (anteriores if pagina_anterior == n-1 else []):
+                    if re.fullmatch(rf'orcamento inicial de {singular} \d{{4}}', normalizar(l)):
+                        c['ano'] = int(ANO.search(normalizar(l))[1]); c['evidencias'].append(fonte(n-1, l)); break
+                secoes['orcamento_'+tipo].append(c)
+            titulo_mapa = rf'demonstracao de execucao orcamental da {singular} - ncp26'
+            if any(re.fullmatch(titulo_mapa, l) for l in normalizadas[:5]):
+                # Preservar separação por entidade, datas, âmbito e sequências de páginas.
+                periodo = next((l for l in normalizadas[:8] if l.startswith('data inicial:')), '')
+                classificacao = next((l for l in normalizadas[:8] if l.startswith('classificacao inicial:')), '')
+                mapas[tipo].append({**registo, 'fonte': fonte(n, '\n'.join(linhas[:5])),
+                                    'ambito': (*registo['ambito'], periodo, classificacao), 'fim': total_publicado(linhas)})
+        papel = None
+        if tabela and 'previsto receita cobrada saldo' in t and 'total das receitas' in t:
+            papel = 'receitas'
+        elif 'codigo descricao dotacoes despesa paga saldo' in t and 'total das despesas' in t:
+            papel = 'despesas'
+        elif ('resultado da execucao orcamental' in t and 'saldo de execucao orcamental' in t and
+              all(x in t for x in ('saldo ano anterior', 'receitas', 'despesas'))):
+            papel = 'saldo'
+        if papel:
+            resumos.append({**registo, 'papel': papel, 'fim': papel == 'saldo'})
+            if papel in ('receitas', 'despesas') and codigos:
+                secoes['execucao_'+papel].append(candidato([registo]))
+        anteriores = linhas
+        pagina_anterior = n
+    for g in agrupar(resumos):
+        if {r['papel'] for r in g} == {'receitas', 'despesas', 'saldo'}:
+            secoes['execucao_resumo'].append(candidato(g))
+    for tipo, registos in mapas.items():
+        for g in agrupar(registos):
+            secoes['execucao_mapa_'+tipo].append(candidato(g))
+    tipos = [tipo for tipo in ('orcamento', 'execucao') if any(secoes[k] for k in secoes if k.startswith(tipo+'_'))]
+    return {'tipos': tipos, 'entidades': entidades, 'referencias': referencias, 'secoes': secoes,
+            'paginas_sem_texto': sem_texto,
+            'nota': 'Sugestões baseadas em títulos e cabeçalhos do texto extraído. Confirme as páginas físicas e o período no PDF antes de extrair. Não constituem validação dos valores nem garantem a completude das tabelas.'}
