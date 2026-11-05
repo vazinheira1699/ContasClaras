@@ -1,3 +1,5 @@
+import BotaoFonte from './BotaoFonte'
+
 const tipos = { orcamento: 'Orçamento Inicial', execucao: 'Execução orçamental' }
 const secoes = {
   orcamento_totais: 'Totais do orçamento', orcamento_receitas: 'Categorias de receitas', orcamento_despesas: 'Categorias de despesas',
@@ -6,7 +8,7 @@ const secoes = {
 }
 
 function Evidencia({ fonte }) {
-  return <div><p>Página {fonte.pagina}</p><pre>{fonte.excerto}</pre></div>
+  return <div><p>Página {fonte.pagina}</p><BotaoFonte fonte={fonte} titulo="Fonte da identificação" /><pre>{fonte.excerto}</pre></div>
 }
 
 export default function IdentificacaoDocumento({ identificacao, modo }) {
@@ -39,6 +41,7 @@ export function SugestoesPaginas({ identificacao, modo, ocupado, aplicar }) {
       {identificacao.secoes[chave]?.map((c, i) => <article key={i}>
         <p>Páginas físicas {c.paginas.join(', ')}{c.ano ? ` — ano ${c.ano}` : ''}{c.data_referencia ? ` — referência ${c.data_referencia}` : ''}.</p>
         <button disabled={ocupado} onClick={() => aplicar(chave, c)}>Usar páginas {c.paginas.join(', ')} para {secoes[chave].toLowerCase()}</button>
+        <div className="acoes-fontes">{c.paginas.map((pagina) => <BotaoFonte key={pagina} fonte={c.evidencias.find((f) => f.pagina === pagina) ?? { pagina }} titulo={secoes[chave]} />)}</div>
         <details><summary>Títulos e cabeçalhos encontrados</summary>
           {c.evidencias.map((f, j) => <Evidencia key={j} fonte={f} />)}
         </details>

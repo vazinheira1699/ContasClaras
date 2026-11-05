@@ -6,8 +6,10 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pydantic import BaseModel, ValidationError
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from identificacao import identificar_documento
+from pdf_visualizacao import criar_rota_visualizacao
 
 app = FastAPI(title="ContasClaras")
+criar_rota_visualizacao(app)
 
 
 @app.get("/")

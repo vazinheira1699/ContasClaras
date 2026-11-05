@@ -6,6 +6,7 @@ import MapasExecucao from './MapasExecucao'
 import { SugestoesPaginas } from './IdentificacaoDocumento'
 import { paginasSugeridas } from './identificacaoProjeto'
 import { camposExecucao as campos, conferirProjetoExecucao, conferirCategoriasExecucao, conferirEstadoMapas, pendenciasExportacaoExecucao } from './execucaoProjeto'
+import BotaoFonte from './BotaoFonte'
 
 async function pedido(url, body, multipart = false) {
   const resposta = await fetch(url, {
@@ -200,7 +201,7 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
         <label>Autarquia<input disabled={bloqueado} value={resumo.dados.entidade ?? ''} onChange={(e) => alterarPeriodo('entidade', e.target.value)} /></label>
         <label>Data de referência<input type="date" disabled={bloqueado} value={resumo.dados.data_referencia ?? ''} onChange={(e) => alterarPeriodo('data_referencia', e.target.value || null)} /></label>
       </div>
-      {[['fonte_entidade', 'Entidade'], ['fonte_data', 'Data']].map(([chave, titulo]) => <p key={chave}>{titulo}: página {resumo.dados[chave]?.pagina ?? 'não identificada'} — {resumo.dados[chave]?.excerto ?? 'Sem evidência extraída'}</p>)}
+      {[['fonte_entidade', 'Entidade'], ['fonte_data', 'Data']].map(([chave, titulo]) => <div key={chave}><p>{titulo}: página {resumo.dados[chave]?.pagina ?? 'não identificada'} — {resumo.dados[chave]?.excerto ?? 'Sem evidência extraída'}</p><BotaoFonte fonte={resumo.dados[chave]} titulo={titulo} /></div>)}
       {Object.entries(campos).map(([chave, titulo]) => {
         const campo = resumo.dados.campos[chave]
         return <fieldset key={chave} disabled={bloqueado}>
@@ -208,6 +209,7 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
           <label>Montante (€)<input value={campo?.valor ?? ''} placeholder="Não identificado" onChange={(e) => alterarCampo(chave, { ...campo, valor: e.target.value || null })} /></label>
           <label>Página de origem<input type="number" min="1" max={documento.total_paginas} value={campo?.fonte?.pagina ?? ''} onChange={(e) => alterarCampo(chave, { ...campo, fonte: { excerto: campo?.fonte?.excerto ?? '', pagina: Number(e.target.value) } })} /></label>
           <label>Excerto de origem<textarea rows="3" style={{ width: '100%' }} value={campo?.fonte?.excerto ?? ''} onChange={(e) => alterarCampo(chave, { ...campo, fonte: { pagina: campo?.fonte?.pagina ?? resumo.paginas[0], excerto: e.target.value } })} /></label>
+          <BotaoFonte fonte={campo?.fonte} titulo={`${titulo}: ${campo?.valor ?? 'não identificado'} €`} />
         </fieldset>
       })}
       {resumo.dados.observacoes.map((o, i) => <p key={i}>{o}</p>)}

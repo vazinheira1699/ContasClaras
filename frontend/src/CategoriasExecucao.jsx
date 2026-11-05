@@ -1,4 +1,5 @@
 import GraficoExecucao from './GraficoExecucao'
+import BotaoFonte from './BotaoFonte'
 
 export default function CategoriasExecucao({ tipo, grupo, paginas, setPaginas, ocupado, extrair, alterar, verificar, adicionar, remover }) {
   const etiquetas = tipo === 'receitas' ? ['Previsto', 'Cobrado'] : ['Dotações', 'Pago']
@@ -21,6 +22,7 @@ export default function CategoriasExecucao({ tipo, grupo, paginas, setPaginas, o
         </div>
         <label>Página de origem<input type="number" min="1" value={r.fonte?.pagina ?? ''} onChange={(e) => alterar(i, 'fonte', { excerto: r.fonte?.excerto ?? '', pagina: Number(e.target.value) })} /></label>
         <label>Excerto com as duas colunas<textarea rows="3" value={r.fonte?.excerto ?? ''} onChange={(e) => alterar(i, 'fonte', { pagina: r.fonte?.pagina ?? grupo.paginas[0], excerto: e.target.value })} /></label>
+        <BotaoFonte fonte={r.fonte} titulo={`${r.designacao} — ${etiquetas[0]}: ${r.previsto ?? 'não identificado'} €; ${etiquetas[1]}: ${r.executado ?? 'não identificado'} €`} />
         <button onClick={() => remover(i)}>Remover capítulo</button>
       </fieldset>)}
       <button disabled={ocupado || grupo.rubricas.length >= 30} onClick={adicionar}>Adicionar capítulo</button>{' '}

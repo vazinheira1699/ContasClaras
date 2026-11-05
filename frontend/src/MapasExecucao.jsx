@@ -1,6 +1,9 @@
+import BotaoFonte from './BotaoFonte'
+
 function Fonte({ fonte, titulo }) {
   return <details>
     <summary>{titulo} — página {fonte.pagina}</summary>
+    <BotaoFonte fonte={fonte} titulo={titulo} />
     <pre>{fonte.excerto}</pre>
   </details>
 }
@@ -42,6 +45,7 @@ export default function MapasExecucao({ conferencia, solicitado, paginas, ocupad
         <p>Taxa publicada na coluna Período corrente: <strong>{t.publicada}%</strong> (página {t.fonte.pagina}).</p>
         <p>Com o período corrente: {t.numerador_corrente} € / {t.base} € = {t.calculada_corrente === null ? 'não calculável (base zero)' : `${t.calculada_corrente}%`}.</p>
         <p>Com o total, incluindo períodos anteriores: {t.numerador_total} € / {t.base} € = {t.calculada_total === null ? 'não calculável (base zero)' : `${t.calculada_total}%`}.</p>
+        <BotaoFonte fonte={t.fonte} titulo={`${t.nome} — taxa publicada ${t.publicada}%`} />
       </div>)}
       {resultado.observacoes.map((o, i) => <p className="aviso" key={i}>{o}</p>)}
       <details>

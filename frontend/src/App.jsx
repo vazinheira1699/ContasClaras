@@ -3,6 +3,9 @@ import './App.css'
 import Execucao from './Execucao'
 import IdentificacaoDocumento, { SugestoesPaginas } from './IdentificacaoDocumento'
 import { configurarOrcamento } from './identificacaoProjeto'
+import { PdfFonteContext } from './pdfFonteContext'
+import BotaoFonte from './BotaoFonte'
+import VisualizadorPdf from './VisualizadorPdf'
 
 
 function GraficoOrcamento({ totais }) {
@@ -44,9 +47,11 @@ function RevisaoCategorias({ grupo, tipo, ocupado, erro, alterar, remover, adici
     <section>
       <h2>Categorias de {tipo}</h2>
       <p>Fonte: {grupo.ficheiro} — página {grupo.pagina_fonte}</p>
+      <BotaoFonte fonte={{ pagina: grupo.pagina_fonte }} titulo={`Categorias de ${tipo}`} />
       <p className="aviso">Reveja os capítulos no PDF. Não misture subtotais e linhas de detalhe. A soma correta não garante que as designações estão certas.</p>
       <p><strong>Ano das categorias:</strong> {grupo.ano}</p>
       <p><strong>Referência ao ano (página {grupo.pagina_fonte_ano ?? grupo.pagina_fonte}):</strong> {grupo.evidencia_ano || 'Não disponível'}</p>
+      <BotaoFonte fonte={{ pagina: grupo.pagina_fonte_ano ?? grupo.pagina_fonte, excerto: grupo.evidencia_ano }} titulo={`Ano das categorias de ${tipo}`} />
       <p>Para corrigir o ano, reveja o ano nos totais e volte a extrair as categorias. Não basta trocar o rótulo do ano.</p>
       <div style={{ overflowX: 'auto', margin: '20px 0' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -157,6 +162,7 @@ function prepararImportacao(projeto, documento, hashPdf) {
 }
 
 function App() {
+  const [fonteVisualizacao, setFonteVisualizacao] = useState(null)
   const [animacoes, setAnimacoes] = useState(true)
   const [modo, setModo] = useState('orcamento')
   const [configPreparacao, setConfigPreparacao] = useState({ ano: '', totais: '5', receitas: '8', despesas: '15' })
@@ -218,6 +224,7 @@ function App() {
     setPreparacao(null)
     setConfigPreparacao({ ano: '', totais: '5', receitas: '8', despesas: '15' })
     setDocumento(null)
+    setFonteVisualizacao(null)
     setCategorias({ receitas: null, despesas: null })
     setAnalise(null)
     setTotais(null)
@@ -660,6 +667,7 @@ function App() {
   )
 
   return (
+    <PdfFonteContext.Provider value={{ abrir: setFonteVisualizacao, total: documento?.total_paginas ?? 0, ocupado: Boolean(ocupado) }}>
     <main>
       <h1>ContasClaras</h1>
       <p>Consulte o documento e reveja as explicações da IA.</p>
@@ -674,6 +682,7 @@ function App() {
           disabled={Boolean(ocupado)}
           onChange={(evento) => {
             setFicheiro(evento.target.files?.[0] ?? null)
+            setFonteVisualizacao(null)
             setHashPdf('')
     setMensagemProjeto('')
     setPreparacao(null)
@@ -801,6 +810,8 @@ function App() {
               ))}
             </select>
 
+            <BotaoFonte fonte={{ pagina }} titulo="Página a analisar" />
+
             <button
               type="button"
               onClick={analisarPagina}
@@ -889,6 +900,7 @@ function App() {
           <p>
             Fonte: {totais.ficheiro} — página {totais.pagina_fonte}
           </p>
+          <BotaoFonte fonte={{ pagina: totais.pagina_fonte }} titulo="Totais do Orçamento Inicial" />
 
           <p className="aviso">
             Confirme os valores no PDF original. Os campos podem ser
@@ -1012,6 +1024,9 @@ function App() {
           verificar={() => verificarCategorias(tipo)} />
       ))}
     </main>
+    {documento && fonteVisualizacao && <VisualizadorPdf key={hashPdf} ficheiro={ficheiro} total={documento.total_paginas}
+      selecao={fonteVisualizacao} fechar={() => setFonteVisualizacao(null)} />}
+    </PdfFonteContext.Provider>
   )
 }
 
