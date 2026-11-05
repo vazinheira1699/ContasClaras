@@ -1,0 +1,116 @@
+import { useEffect, useState } from 'react'
+import BotaoFonte from './BotaoFonte'
+import GraficoExecucao from './GraficoExecucao'
+import MapasExecucao from './MapasExecucao'
+import { camposExecucao } from './execucaoProjeto'
+import { conferirProjetoExecucaoAutomatica, pendenciasExecucaoAutomatica } from './execucaoAutomaticaProjeto'
+
+function guardar(conteudo, nome, tipo) {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }))
+  const a = document.createElement('a'); a.href = url; a.download = nome; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+function Fonte({ fonte, titulo }) {
+  return fonte && <div className="fonte-auto"><BotaoFonte fonte={fonte} titulo={titulo} /><details><summary>Excerto da fonte</summary><pre>{fonte.excerto}</pre></details></div>
+}
+
+export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupado, setOcupado }) {
+  const [analise, setAnalise] = useState(null)
+  const [confirmado, setConfirmado] = useState(false)
+  const [animacoes, setAnimacoes] = useState(true)
+  const [erro, setErro] = useState('')
+  const [mensagem, setMensagem] = useState('')
+  const [tentativa, setTentativa] = useState(0)
+  useEffect(() => {
+    let ativo = true
+    const controlo = new AbortController()
+    async function preparar() {
+      await Promise.resolve()
+      if (!ativo) return
+      setOcupado('execucao-auto'); setAnalise(null); setConfirmado(false); setErro('')
+      try {
+        const form = new FormData(); form.append('ficheiro', ficheiro)
+        const r = await fetch('/api/preparar-execucao-automatica', { method: 'POST', body: form, signal: controlo.signal })
+        const d = await r.json()
+        if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Não foi possível preparar a execução.')
+        if (d.pdf_sha256 !== hashPdf || !Array.isArray(d.pendencias) || !Array.isArray(d.alertas)) throw new Error('A preparação não corresponde ao PDF carregado.')
+        if (ativo) setAnalise(d)
+      } catch (e) { if (ativo) setErro(e.message) }
+      finally { if (ativo) setOcupado('') }
+    }
+    preparar()
+    return () => { ativo = false; controlo.abort() }
+  }, [ficheiro, hashPdf, tentativa, setOcupado])
+  const bloqueado = Boolean(ocupado)
+  const ps = pendenciasExecucaoAutomatica(analise, confirmado)
+  const dados = analise?.resumo?.dados
+  const dataReferencia = dados?.data_referencia?.split('-').reverse().join('/')
+  async function importar(e) {
+    const f = e.target.files?.[0]; e.target.value = ''
+    if (!f || bloqueado) return
+    setErro('')
+    try {
+      if (f.size > 2 * 1024 * 1024) throw new Error('O JSON excede 2 MB.')
+      const r = conferirProjetoExecucaoAutomatica(JSON.parse(await f.text()), hashPdf)
+      setMensagem(r.mensagem); setConfirmado(false); setTentativa((n) => n + 1)
+    } catch (e) { setErro(e instanceof SyntaxError ? 'O JSON não é válido.' : e.message) }
+  }
+  async function exportar() {
+    if (bloqueado || ps.length) return
+    setOcupado('execucao-auto-powerpoint'); setErro('')
+    try {
+      const form = new FormData(); form.append('ficheiro', ficheiro)
+      form.append('revisao', JSON.stringify({ assinatura: analise.assinatura, confirmado, animacoes, decisoes: [] }))
+      const r = await fetch('/api/gerar-execucao-automatica', { method: 'POST', body: form })
+      if (!r.ok) { const d = await r.json().catch(() => null); throw new Error(typeof d?.detail === 'string' ? d.detail : 'Não foi possível gerar o PowerPoint.') }
+      guardar(await r.blob(), `ContasClaras-execucao-${dados.data_referencia}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
+    } catch (e) { setErro(e.message); setConfirmado(false) }
+    finally { setOcupado('') }
+  }
+  return <section className="orcamento-automatico execucao-automatica">
+    <h2>Preparação automática da execução orçamental</h2>
+    {!analise && !erro && <p role="status">A extrair o resumo e os capítulos e a conferir os mapas reconhecidos…</p>}
+    {erro && <p role="alert" className="erro">{erro}</p>}
+    {mensagem && <p role="status" className="aviso">{mensagem}</p>}
+    <button disabled={bloqueado} onClick={() => setTentativa((n) => n + 1)}>Repetir preparação automática</button>
+    <label className="importacao-auto">Reabrir preparação automática de execução (.json)<input type="file" accept=".json,application/json" disabled={bloqueado} onChange={importar} /></label>
+    {analise && <>
+      {analise.pendencias.length > 0 && <div role="alert" className="aviso"><h3>Dados por resolver</h3><ul>{analise.pendencias.map((p, i) => <li key={i}>{p}</li>)}</ul><p>A exportação fica bloqueada. Consulte as fontes e utilize o percurso manual abaixo para outros formatos ou para rever o âmbito.</p></div>}
+      {dados && <>
+        <h3>{dados.entidade} — situação a {dataReferencia}</h3>
+        <Fonte fonte={dados.fonte_entidade} titulo="Entidade da execução" /><Fonte fonte={dados.fonte_data} titulo="Data de referência" />
+        <p className="aviso">Valores acumulados à data indicada. O saldo anterior fica separado da receita cobrada no período; os valores previstos não são tratados como um orçamento inicial.</p>
+        <div className="totais-automaticos">{Object.entries(camposExecucao).map(([chave, titulo]) => <article key={chave}>
+          <h4>{titulo}</h4><strong className="valor-auto">{dados.campos[chave].valor} €</strong><Fonte fonte={dados.campos[chave].fonte} titulo={titulo} />
+        </article>)}</div>
+        {analise.validacao && <>
+          <h3>Conferência dos totais e do saldo</h3>
+          {analise.validacao.verificacoes.map((v) => <p key={v.nome}>{v.nome}: calculado {v.calculado} €; apresentado {v.apresentado} € — {v.coincide ? 'coincide' : 'rever'}.</p>)}
+          {analise.validacao.taxas.map((t) => <p key={t.nome}>{t.nome}: {t.numerador} € / {t.denominador} € = {t.percentagem === null ? 'não calculável (base zero)' : t.percentagem + '%'}.</p>)}
+          <p>{analise.validacao.nota}</p>
+        </>}
+        <GraficoExecucao titulo="Receita do período, sem saldo anterior" linhas={[{ nome: 'Receitas', valores: [dados.campos.receita_prevista.valor, dados.campos.receita_cobrada.valor] }]} etiquetas={['Previsto', 'Cobrado']} fonte={documento.ficheiro} />
+        <GraficoExecucao titulo="Dotações e despesa paga" linhas={[{ nome: 'Despesas', valores: [dados.campos.dotacoes_despesa.valor, dados.campos.despesa_paga.valor] }]} etiquetas={['Dotações', 'Pago']} fonte={documento.ficheiro} />
+      </>}
+      {['receitas', 'despesas'].map((tipo) => {
+        const g = analise.categorias[tipo]
+        return g && <details key={tipo}><summary>Rever capítulos de {tipo} ({g.rubricas.length})</summary>
+          <div className="tabela-auto"><table><caption>{tipo === 'receitas' ? 'Receitas do período sem saldo anterior' : 'Despesas por capítulo'}</caption>
+            <thead><tr><th>Código</th><th>Capítulo</th><th>{tipo === 'receitas' ? 'Previsto' : 'Dotações'} (€)</th><th>{tipo === 'receitas' ? 'Cobrado' : 'Pago'} (€)</th><th>Fonte</th></tr></thead>
+            <tbody>{g.rubricas.map((r) => <tr key={r.codigo}><td>{r.codigo.slice(0, 2)}</td><td>{r.designacao}</td><td>{r.previsto}</td><td>{r.executado}</td><td><Fonte fonte={r.fonte} titulo={r.designacao} /></td></tr>)}</tbody>
+          </table></div>
+          {g.verificacao.verificacoes.map((v) => <p key={v.coluna}>{v.coluna}: soma {v.soma} €; resumo {v.total} € — {v.coincide ? 'coincide' : 'rever'}.</p>)}
+        </details>
+      })}
+      {analise.conferencia_mapas && <MapasExecucao conferencia={analise.conferencia_mapas} solicitado somenteLeitura />}
+      {analise.alertas.map((a) => <p className="aviso" key={a.codigo}>{a.titulo}: {a.mensagem}</p>)}
+      <p>{analise.nota}</p>
+      <button disabled={bloqueado} onClick={() => guardar(JSON.stringify({ versao_formato: 8, modo: 'execucao_automatica', pdf_sha256: hashPdf, ficheiro_origem: documento.ficheiro, guardado_em: new Date().toISOString(), analise }, null, 2), 'contasclaras-execucao-automatica.json', 'application/json')}>Guardar preparação em JSON</button>
+      <label className="confirmacao-execucao"><input type="checkbox" checked={confirmado} disabled={bloqueado || !analise.preparado} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no PDF os valores, período, colunas, saldo anterior e fontes.</label>
+      <label className="confirmacao-execucao"><input type="checkbox" checked={animacoes} disabled={bloqueado} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves na apresentação</label>
+      {ps.length > 0 && <p role="status">Antes de exportar: {ps.join(' ')}</p>}
+      <button disabled={bloqueado || ps.length > 0} onClick={exportar}>{ocupado === 'execucao-auto-powerpoint' ? 'A conferir a fonte e a gerar…' : 'Gerar PowerPoint de execução revisto'}</button>
+      <p>O servidor volta a conferir a fonte. O PowerPoint mantém o tema, os gráficos e as tabelas editáveis da execução.</p>
+    </>}
+  </section>
+}

@@ -8,13 +8,13 @@ function Fonte({ fonte, titulo }) {
   </details>
 }
 
-export default function MapasExecucao({ conferencia, solicitado, paginas, ocupado, alterarPaginas, conferir, retirar, erro }) {
+export default function MapasExecucao({ conferencia, solicitado, paginas, ocupado, alterarPaginas, conferir, retirar, erro, somenteLeitura = false }) {
   const resultado = conferencia?.resultado
   return <section className="mapas-execucao">
     <h3>Conferência com os mapas detalhados</h3>
-    <p>Compare o resumo com os totais publicados nos mapas NCP26 de receitas e despesas. Para Sousel: páginas físicas 10–13 e 15–19. Noutros documentos, confirme e ajuste a seleção.</p>
+    <p>{somenteLeitura ? 'Os mapas reconhecidos foram selecionados e conferidos automaticamente com o resumo. Reveja os períodos, colunas, bases das taxas e páginas de origem.' : 'Compare o resumo com os totais publicados nos mapas NCP26 de receitas e despesas. Para Sousel: páginas físicas 10–13 e 15–19. Noutros documentos, confirme e ajuste a seleção.'}</p>
     <p>Esta leitura usa as colunas identificadas no PDF, sem uma nova chamada à IA. Abrange os totais e o saldo anterior; não audita todas as sub-rubricas. Outros formatos de tabela e páginas sem texto exigem revisão manual.</p>
-    <div className="campos-totais">
+    {!somenteLeitura && <><div className="campos-totais">
       {['receitas', 'despesas'].map((tipo) => <label key={tipo}>Páginas do mapa de {tipo}
         <input disabled={ocupado} value={paginas[tipo]} onChange={(e) => alterarPaginas(tipo, e.target.value)} />
       </label>)}
@@ -24,7 +24,7 @@ export default function MapasExecucao({ conferencia, solicitado, paginas, ocupad
       <p>Esta conferência será incluída na apresentação. Se houver alterações, é necessário repeti-la antes de exportar.</p>
       <button disabled={ocupado} onClick={retirar}>Retirar conferência dos mapas da apresentação</button>
     </>}
-    {!solicitado && <p>Conferência adicional ainda não incluída. Pode continuar a apresentar o resumo e os capítulos revistos.</p>}
+    {!solicitado && <p>Conferência adicional ainda não incluída. Pode continuar a apresentar o resumo e os capítulos revistos.</p>}</>}
     {erro && <p role="alert" className="erro">{erro}</p>}
     {solicitado && !resultado && !erro && <p role="status">Conferência pendente. Os resultados anteriores não são utilizados para exportar.</p>}
     {resultado && <>

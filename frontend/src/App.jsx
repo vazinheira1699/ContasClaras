@@ -10,6 +10,7 @@ import OcrDocumento from './OcrDocumento'
 import LeituraDocumento from './LeituraDocumento'
 import { prepararPdf } from './leituraPdf'
 import OrcamentoAutomatico from './OrcamentoAutomatico'
+import ExecucaoAutomatica from './ExecucaoAutomatica'
 
 
 function GraficoOrcamento({ totais }) {
@@ -832,9 +833,10 @@ function App() {
         </p>
       )}
 
-      {documento && <div hidden={modo !== 'execucao'}>
+      {documento && modo === 'execucao' && <ExecucaoAutomatica key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />}
+      {documento && <div hidden={modo !== 'execucao'}><details><summary>Extração e revisão manual da execução e projetos anteriores</summary>
         <Execucao key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />
-      </div>}
+      </details></div>}
       {documento && (
         <>
           <section>

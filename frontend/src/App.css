@@ -163,6 +163,7 @@ fieldset { margin: 20px 0; border: 1px solid #b8c4d4; padding: 16px; }
 .tabela-auto table { width: 100%; border-collapse: collapse; }
 .tabela-auto th, .tabela-auto td { text-align: left; padding: 10px; border-bottom: 1px solid #dde3eb; vertical-align: top; }
 .tabela-auto td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.execucao-automatica .tabela-auto td:nth-child(4) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tabela-auto caption { text-align: left; padding: 12px 0; font-weight: bold; }
 .orcamento-automatico article.aviso { margin-top: 20px; padding: 16px; }
 .fonte-auto > details { display: inline-block; margin-right: 12px; }

@@ -2,6 +2,71 @@
 
 Atualizado em 5 de novembro de 2026.
 
+## Preparação automática da execução orçamental — 5 de novembro
+
+Continuação autorizada pelo utilizador. Branch `feat/execucao-automatica`, iniciada
+em `main` limpo (`ff3e28f`). Estende a preparação automática ao relatório de Sousel,
+preservando o Orçamento Inicial, o modelo local e os percursos anteriores.
+
+- `backend/execucao_automatica.py` acrescenta POST `/preparar-execucao-automatica`.
+  Identifica uma única sequência de resumo, entidade e data de referência; lê
+  tabelas reconhecidas nas colunas previsto/cobrado ou dotações/pago/saldo e
+  percentagens, incluindo linhas nativas ou OCR inline. Não usa páginas ou valores
+  privados fixos. Recusa cabeçalhos/colunas desconhecidos e códigos ilegíveis.
+- Extrai os oito campos existentes com fontes literais. A rubrica 16 identifica
+  o saldo anterior, conferido nas duas colunas e no quadro de resultado, ficando
+  fora dos capítulos de receita do período. Confere saldo de cada linha, graus
+  de execução com base não nula e a correspondência do quadro de resultado com
+  as tabelas. Sinal positivo explícito conserva-se na fonte; o valor é formatado
+  sem alterar dígitos. Mantém saldo de execução negativo quando sustentado.
+- Reutiliza `conferir_fontes`, `validar_execucao`, os modelos e validadores dos
+  capítulos e os leitores/validadores NCP26 existentes. Conserva capítulos de
+  valor zero, recusa duplicados/dados incompletos, confere ambas as somas e evita
+  juntar entidades/períodos distintos. Não altera os validadores anteriores.
+- Se forem identificados mapas, confere-os automaticamente com as 13 colunas,
+  classificação completa, datas, totais e saldo anterior. Falhas ou diferenças
+  bloqueiam a preparação; não se retiram mapas para permitir exportar. Se nenhum
+  par de mapas reconhecidos for identificado, o resumo/capítulos podem ser
+  apresentados com aviso explícito de que essa conferência adicional não foi feita.
+- Em Sousel, reproduz páginas 2–5, oito capítulos de receita (sem saldo anterior),
+  cinco de despesa e mapas 10–13/15–19. Apresenta as três taxas do resumo com as
+  bases explícitas. Mantém 40,79% publicado/período corrente separado de 41,06%
+  com pagamentos totais, sem chamar erro a uma diferença de base. Não inventa
+  a data inicial que está por preencher nos mapas.
+- `ExecucaoAutomatica.jsx` inicia após selecionar o modo de execução, normalmente
+  já identificado no carregamento. Mostra campos/fontes, equações, taxas, gráficos,
+  capítulos e a conferência dos mapas em leitura. O componente `MapasExecucao`
+  ganhou uma opção de leitura sem os controlos manuais; o comportamento anterior
+  permanece por defeito. O percurso anterior fica em «Extração e revisão manual
+  da execução e projetos anteriores», mantendo os JSON 4/5/6 e a edição existentes.
+- JSON versão 8, modo `execucao_automatica`, associado ao SHA-256 do PDF original.
+  Guarda análise para consulta, mas reabrir recalcula resumo, capítulos e mapas e
+  descarta provas e confirmações antigas. Versão 7 do orçamento permanece igual.
+- POST `/gerar-execucao-automatica` recebe PDF e revisão, repete a preparação e
+  confere assinatura/confirmacão. Não usa valores nem mapas fornecidos pelo
+  cliente. Exporta com o gerador de execução existente: seis diapositivos,
+  tema/animações, gráficos e tabelas editáveis, notas e fontes preservados.
+  Não houve alteração de design nem de fornecedor/modelo (`qwen3:14b` local).
+- Estes formatos são extraídos deterministicamente; a IA continua disponível
+  no percurso manual para outros formatos. A preparação não é uma auditoria de
+  todas as sub-rubricas e mantém obrigatória a revisão humana antes do PowerPoint.
+
+Verificação: 86 testes backend, 21 JavaScript, lint/build e diff sem erros. Casos
+de páginas deslocadas, zeros, saldo negativo/positivo explícito, códigos repetidos
+ou ilegíveis, colunas incompletas/adicionais, períodos/entidades diferentes,
+resultado inconsistente, mapas em falta ou divergentes, confirmação obrigatória,
+assinatura alterada e montantes falsificados. Teste real de Sousel reproduz os
+valores e bases esperados; a API local preparou e gerou seis diapositivos com
+capítulos e mapas conferidos. O gerador visual existente foi reutilizado.
+
+No navegador local, revista a preparação automática e a separação das taxas.
+Sem confirmação, gerar estava bloqueado; após confirmar ficou disponível.
+Reabrir um JSON v8 de teste com confirmação guardada voltou a desmarcá-la e a
+bloquear geração. A ligação gráfica do Chrome falhou nesta sessão; a verificação
+foi concluída num novo separador de Firefox, fechado sem alterar os existentes.
+Ficheiros de QA permanecem em `/private/tmp`, fora do Git. Novos layouts podem
+exigir o percurso manual. Balanços Excel continuam pendentes.
+
 ## Preparação financeira automática do Orçamento Inicial — 5 de novembro
 
 Pedido: automatizar a extração/verificação após a leitura, começando pelo orçamento
