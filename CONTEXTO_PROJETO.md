@@ -1,6 +1,88 @@
 # ContasClaras — contexto para continuar no Codex
 
-Atualizado em 4 de novembro de 2026.
+Atualizado em 5 de novembro de 2026.
+
+## Preparação financeira automática do Orçamento Inicial — 5 de novembro
+
+Pedido: automatizar a extração/verificação após a leitura, começando pelo orçamento
+de Castelo Branco e preservando Quinta do Conde, execução de Sousel e os percursos
+anteriores. Branch `feat/preparacao-financeira-automatica`, a partir de `main` limpo
+em `06a61e7`. A integração em main segue a autorização Git existente.
+
+- `backend/orcamento_automatico.py` acrescenta POST
+  `/preparar-orcamento-automatico`: usa a leitura correspondente ao PDF original,
+  identifica ano/entidade únicos e quadros reconhecidos. Confere capítulos por
+  código, montantes, percentagens, total publicado, igualdade receita/despesa e
+  a síntese de totais quando existe. Cada valor tem página física e excerto literal.
+- Reconhece as tabelas nativas da Quinta do Conde e os quadros municipais após
+  OCR (incluindo rótulo, valor e percentagem na mesma linha). Não soma subtotais
+  com capítulos, conserva zeros e bloqueia códigos repetidos, linhas não
+  reconhecidas, anos/entidades incompatíveis e somas/percentagens divergentes.
+  Espaços OCR na coluna monetária podem ser normalizados, sem mudar dígitos;
+  a evidência literal é conservada. Não contém montantes/páginas privados fixos.
+- A extração destes formatos é determinística, sem chamada à IA. `qwen3:14b`
+  local permanece nos percursos de IA existentes; não foi substituído nem foi
+  introduzido um serviço externo. Formatos não reconhecidos ficam por resolver
+  e podem usar o percurso manual/IA, sem inventar rubricas ou fontes.
+- A comparação anual é opcional e exige uma referência explícita a orçamentos
+  iniciais com total atual coerente. Nunca se usa execução anterior, um valor
+  ausente como zero, nem uma soma de parcelas sem âmbito confirmado para fabricar
+  um orçamento anterior. Há decisão explícita quando comparações/gráficos
+  reconhecidos divergem dos quadros ou apresentam bases incompatíveis.
+- Castelo Branco: quadros das páginas 21/16, 11 capítulos por natureza e totais
+  coincidentes. A leitura dos gráficos nas páginas 14/16 apresenta diferenças
+  face aos quadros, sem causa determinada (pode haver âmbito distinto ou erro
+  de leitura). A exportação exige aceitar usar os quadros conferidos e omitir
+  comparação; a decisão e os limites ficam na apresentação. Não se corrige a fonte.
+- Quinta do Conde: preserva 2026/2025, totais e variação de 0,82%. O rótulo
+  «Total das Receitas» no quadro de despesas é assinalado; o âmbito é conferido
+  com a tabela, a síntese e a soma dos capítulos. A execução de Sousel não usa
+  este preparador e mantém os seus modelos/validações.
+- `OrcamentoAutomatico.jsx` inicia a preparação quando se abre o modo Orçamento
+  Inicial. Apresenta totais, fontes, capítulos expansíveis, comparação e alertas.
+  A confirmação humana nunca é automática. Divergências bloqueantes exigem decisão
+  e alterar uma decisão invalida a confirmação. O percurso anterior está em
+  «Preparação manual do orçamento e projetos anteriores», sem remoção dos dados
+  ou das funcionalidades de revisão/exportação/importação anteriores.
+- JSON versão 7, modo `orcamento_automatico`, associado ao SHA-256 do PDF
+  original. Guarda análise para consulta. Reabrir recalcula a preparação a partir
+  do PDF e descarta provas, decisões e confirmação guardadas. Versões anteriores
+  continuam a abrir nos percursos anteriores; não são convertidas silenciosamente.
+- POST `/gerar-orcamento-automatico` recebe o PDF e a revisão (assinatura da
+  análise, confirmação, códigos de decisão e opção de animação). O servidor
+  confere o conteúdo original e repete a análise correspondente: não aceita
+  montantes enviados pelo cliente. Uma análise alterada exige nova revisão.
+  A assinatura liga o resultado à leitura; não é certificação de autenticidade.
+- `orcamento_automatico_ppt.py` mantém python-pptx e o tema existente. Totais,
+  tabelas e gráficos nativos/editáveis, notas com evidências, barras com base
+  zero e paginação de capítulos longos. Cinco diapositivos sem comparação ou
+  seis com comparação, podendo aumentar para quadros extensos. Sem comparação
+  não se inventa um orçamento anterior para satisfazer o modelo antigo.
+- Projetos financeiros gerados `contasclaras-*.json` passam a ser ignorados pelo
+  Git, juntamente com PDFs, apresentações e modelos OCR. `package-lock.json` e
+  documentos de contexto continuam versionados.
+
+Limites: não é um leitor universal de todas as tabelas nem uma auditoria completa
+do documento. Reconhecimento geométrico/OCR pode errar; fontes e decisões precisam
+de revisão. Esta etapa automatiza o Orçamento Inicial reconhecido. A extração de
+execução mantém o percurso existente; balanços Excel continuam pendentes.
+
+Verificações desta etapa: 79 testes do backend e 19 JavaScript; lint, build e
+`git diff --check`. Regressão dos orçamentos/executado anteriores, fontes literais,
+capítulos/zeros/percentagens/síntese, conflitos de ano/entidade/comparação,
+confirmação e decisões obrigatórias, alteração da fonte e tentativa de enviar
+montantes falsificados. Verificada a exportação nativa/editável com/sem comparação
+e a paginação de capítulos extensos.
+
+No Chrome local, o PDF original de Castelo Branco completou leitura e preparação
+sem selecionar páginas; foram revistos os totais, alertas, decisões e bloqueios.
+Confirmar a revisão sem resolver divergências manteve o botão bloqueado; alterar
+uma decisão desmarcou a confirmação. Reabrir um JSON de teste com confirmações
+guardadas voltou a desmarcar tudo e a bloquear exportação. No PowerPoint, amostras
+de Castelo Branco (5 diapositivos) e Quinta do Conde (6) abriram sem reparação.
+Exportadas para PDF apenas localmente, com «Otimizado para impressão», e todos
+os diapositivos inspecionados; revistos novamente cabeçalhos e comparação após
+um ajuste visual. As amostras/JSON/PDF de QA ficaram em `/private/tmp`, fora do Git.
 
 ## Leitura automática — substitui o percurso manual como padrão
 

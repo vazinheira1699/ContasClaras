@@ -50,6 +50,7 @@ documentos_teste/
 *.ppt
 *.ppsx
 *.potx
+contasclaras-*.json
 output/
 outputs/
 tmp/

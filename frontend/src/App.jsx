@@ -9,6 +9,7 @@ import VisualizadorPdf from './VisualizadorPdf'
 import OcrDocumento from './OcrDocumento'
 import LeituraDocumento from './LeituraDocumento'
 import { prepararPdf } from './leituraPdf'
+import OrcamentoAutomatico from './OrcamentoAutomatico'
 
 
 function GraficoOrcamento({ totais }) {
@@ -765,7 +766,11 @@ function App() {
         <p>A seleção escolhe o percurso de revisão; confirme o tipo no próprio PDF.</p>
       </section>}
 
-      {documento && modo === 'orcamento' && (
+      {documento && modo === 'orcamento' && <OrcamentoAutomatico key={hashPdf} documento={documento} ficheiro={ficheiro}
+        hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />}
+
+      {documento && modo === 'orcamento' && <details><summary>Preparação manual do orçamento e projetos anteriores</summary>
+      {(
         <section>
           <h2>Preparar apresentação</h2>
           <SugestoesPaginas identificacao={documento.identificacao} modo="orcamento" ocupado={Boolean(ocupado)}
@@ -819,6 +824,7 @@ function App() {
         {ocupado === 'importacao' && <p role="status">A reabrir projeto...</p>}
         {mensagemProjeto && <p role="status" className="aviso">{mensagemProjeto}</p>}
       </section>}
+      </details>}
 
       {erro && (
         <p role="alert" className="erro">

@@ -828,3 +828,6 @@ def gerar_powerpoint(pedido: PedidoPowerPoint):
 # Rotas adicionais; os contratos de orçamento inicial mantêm-se.
 from execucao import criar_rotas
 criar_rotas(app, ler_pdf, converter_montante, formatar_decimal)
+
+from orcamento_automatico import criar_rotas_orcamento_auto
+criar_rotas_orcamento_auto(app, ler_pdf)
