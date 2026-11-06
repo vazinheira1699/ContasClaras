@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import BotaoFonte from './BotaoFonte'
-import { conferirProjetoOrcamento, pendenciasOrcamento } from './orcamentoAutomaticoProjeto'
+import { conferirProjetoOrcamento, decisoesPendentesOrcamento, pendenciasOrcamento } from './orcamentoAutomaticoProjeto'
 
 function guardar(conteudo, nome, tipo) {
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }))
@@ -43,7 +43,9 @@ export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocup
     return () => { ativo = false; controlo.abort() }
   }, [ficheiro, hashPdf, tentativa, setOcupado])
 
-  const ps = pendenciasOrcamento(analise, confirmado, decisoes)
+  const decisoesPendentes = decisoesPendentesOrcamento(analise, decisoes)
+  const confirmacaoValida = confirmado && decisoesPendentes.length === 0
+  const ps = pendenciasOrcamento(analise, confirmacaoValida, decisoes)
   const bloqueado = Boolean(ocupado)
   function guardarProjeto() {
     guardar(JSON.stringify({ versao_formato: 7, modo: 'orcamento_automatico', pdf_sha256: hashPdf,
@@ -65,7 +67,7 @@ export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocup
     setOcupado('powerpoint-auto'); setErro('')
     try {
       const form = new FormData(); form.append('ficheiro', ficheiro)
-      form.append('revisao', JSON.stringify({ assinatura: analise.assinatura, confirmado, decisoes, animacoes }))
+      form.append('revisao', JSON.stringify({ assinatura: analise.assinatura, confirmado: confirmacaoValida, decisoes, animacoes }))
       const r = await fetch('/api/gerar-orcamento-automatico', { method: 'POST', body: form })
       if (!r.ok) {
         const d = await r.json().catch(() => null)
@@ -85,6 +87,11 @@ export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocup
     <label className="importacao-auto">Reabrir preparação automática (.json)<input type="file" accept=".json,application/json" disabled={bloqueado} onChange={importar} /></label>
     {analise && <>
       <p><strong>{analise.entidade?.valor ?? 'Entidade por identificar'}</strong> — {analise.ano ?? 'Ano por identificar'}.</p>
+      {decisoesPendentes.length > 0 && <div className="aviso" role="status">
+        <h3>A apresentação aguarda {decisoesPendentes.length === 1 ? 'uma decisão' : `${decisoesPendentes.length} decisões`}.</h3>
+        <p>Foram detetadas divergências na fonte. Antes da confirmação final, reveja cada alerta e escolha explicitamente como apresentar os dados.</p>
+        <a href="#decisoes-orcamento">Rever decisões necessárias para gerar a apresentação ↓</a>
+      </div>}
       {analise.entidade && <Fonte fonte={analise.entidade.fonte} titulo="Autarquia do orçamento" />}
       {analise.fontes_ano.map((f, i) => <Fonte key={i} fonte={f} titulo="Ano do orçamento" />)}
       {analise.pendencias.length > 0 && <div role="alert" className="aviso">
@@ -106,11 +113,9 @@ export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocup
         <p>Diferença: {analise.comparacao.diferenca} €. Variação: {analise.comparacao.variacao === null ? 'não calculável (base zero)' : analise.comparacao.variacao + '%'}.</p>
         <Fonte fonte={analise.comparacao.fonte} titulo="Comparação dos orçamentos iniciais" />
       </article> : <p>Comparação entre anos: não incluída nesta preparação.</p>}
-      {analise.alertas.map((a) => <article className="aviso" key={a.codigo}>
+      {analise.alertas.filter((a) => !a.bloqueia).map((a) => <article className="aviso" key={a.codigo}>
         <h3>{a.titulo}</h3><p>{a.mensagem}</p>
         {a.fontes.map((f, i) => <Fonte key={i} fonte={f} titulo={a.titulo} />)}
-        {a.bloqueia && <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={decisoes.includes(a.codigo)}
-          onChange={(e) => { setConfirmado(false); setDecisoes((ds) => e.target.checked ? [...ds, a.codigo] : ds.filter((d) => d !== a.codigo)) }} />{a.decisao}</label>}
       </article>)}
       {['receitas', 'despesas'].map((tipo) => {
         const g = analise.grupos[tipo]
@@ -127,9 +132,22 @@ export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocup
       <p className="sobretitulo">03 / APRESENTAÇÃO</p>
       <h3>Da revisão à apresentação.</h3>
       <button disabled={bloqueado} onClick={guardarProjeto}>Guardar preparação em JSON</button>
-      <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado || !analise.preparado} checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no PDF os valores, capítulos, anos, fontes e decisões indicadas.</label>
+      {analise.alertas.some((a) => a.bloqueia) && <fieldset id="decisoes-orcamento" className="decisoes-orcamento" aria-describedby="explicacao-decisoes-orcamento">
+        <legend>Resolver as divergências antes de confirmar</legend>
+        <p id="explicacao-decisoes-orcamento">Os quadros e as somas foram conferidos, mas há diferenças face a outras representações do documento. Reveja as fontes de cada alerta. Para gerar com os quadros conferidos e sem comparação entre anos, assinale a decisão em cada um dos alertas abaixo.</p>
+        <p role="status"><strong>{decisoesPendentes.length === 0
+          ? analise.preparado ? 'Todas as decisões foram registadas. Confirme agora a revisão no PDF.' : 'Todas as decisões foram registadas. Resolva também os dados em falta antes de confirmar.'
+          : `Falta resolver ${decisoesPendentes.length === 1 ? 'uma decisão' : `${decisoesPendentes.length} decisões`}. Resolva os alertas e eventuais dados em falta antes da confirmação final.`}</strong></p>
+        {analise.alertas.filter((a) => a.bloqueia).map((a) => <article key={a.codigo} className="aviso decisao-orcamento">
+          <h4 id={`titulo-${a.codigo}`}>{a.titulo}</h4><p id={`mensagem-${a.codigo}`}>{a.mensagem}</p>
+          {a.fontes.map((f, i) => <Fonte key={i} fonte={f} titulo={a.titulo} />)}
+          <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={decisoes.includes(a.codigo)} aria-describedby={`titulo-${a.codigo} mensagem-${a.codigo}`}
+            onChange={(e) => { setConfirmado(false); setDecisoes((ds) => e.target.checked ? [...ds, a.codigo] : ds.filter((d) => d !== a.codigo)) }} />{a.decisao}</label>
+        </article>)}
+      </fieldset>}
+      <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado || !analise.preparado || decisoesPendentes.length > 0} checked={confirmacaoValida} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no PDF os valores, capítulos, anos, fontes e decisões indicadas.</label>
       <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves na apresentação</label>
-      {ps.length > 0 && <p role="status">Antes de exportar: {ps.join(' ')}</p>}
+      {ps.length > 0 && <div role="status" className="pendencias-orcamento"><p>Para disponibilizar a geração da apresentação:</p><ul>{ps.map((p, i) => <li key={i}>{p}</li>)}</ul>{decisoesPendentes.length > 0 && <a href="#decisoes-orcamento">Resolver as decisões em falta ↑</a>}</div>}
       <button disabled={bloqueado || ps.length > 0} onClick={exportar}>{ocupado === 'powerpoint-auto' ? 'A conferir a fonte e a gerar…' : 'Gerar PowerPoint revisto'}</button>
       </div>
       <p>A fonte é novamente conferida no servidor. O PowerPoint mantém o tema visual, gráficos e tabelas editáveis; a comparação só é incluída quando foi confirmada nas fontes.</p>

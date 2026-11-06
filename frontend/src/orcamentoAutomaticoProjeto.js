@@ -1,7 +1,11 @@
+export function decisoesPendentesOrcamento(analise, decisoes) {
+  return analise?.alertas.filter((a) => a.bloqueia && !decisoes.includes(a.codigo)) ?? []
+}
+
 export function pendenciasOrcamento(analise, confirmado, decisoes) {
   if (!analise) return ['A preparação ainda não terminou.']
   const ps = [...analise.pendencias]
-  for (const alerta of analise.alertas) if (alerta.bloqueia && !decisoes.includes(alerta.codigo)) ps.push(alerta.titulo)
+  for (const alerta of decisoesPendentesOrcamento(analise, decisoes)) ps.push(alerta.titulo)
   if (!confirmado) ps.push('Falta confirmar a revisão dos dados e fontes no PDF.')
   return ps
 }

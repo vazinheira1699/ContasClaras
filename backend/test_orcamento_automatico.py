@@ -113,6 +113,27 @@ class TestOrcamentoAutomatico(unittest.TestCase):
         revisao['confirmado']=False
         self.assertEqual(asyncio.run(post('/gerar-orcamento-automatico',files=args,data={'revisao':json.dumps(revisao)})).status_code,400)
 
+    def test_exportacao_com_dois_alertas_exige_ambas_as_decisoes_e_confirmacao(self):
+        d=documento(grafico=True)
+        d['paginas'].append({**d['paginas'][2],'pagina':4})
+        b=pdf(d);args={'ficheiro':('exemplo.pdf',b,'application/pdf')}
+        a=asyncio.run(post('/preparar-orcamento-automatico',files=args)).json()
+        codigos=[x['codigo'] for x in a['alertas'] if x['bloqueia']]
+        self.assertEqual(len(codigos),2);self.assertIsNone(a['comparacao'])
+        revisao={'assinatura':a['assinatura'],'confirmado':True,'decisoes':[],'animacoes':False}
+        for decisoes in ([],codigos[:1],codigos[1:]):
+            revisao['decisoes']=decisoes
+            r=asyncio.run(post('/gerar-orcamento-automatico',files=args,data={'revisao':json.dumps(revisao)}))
+            self.assertEqual(r.status_code,400)
+        revisao['decisoes']=codigos;revisao['confirmado']=False
+        self.assertEqual(asyncio.run(post('/gerar-orcamento-automatico',files=args,data={'revisao':json.dumps(revisao)})).status_code,400)
+        revisao['confirmado']=True
+        r=asyncio.run(post('/gerar-orcamento-automatico',files=args,data={'revisao':json.dumps(revisao)}))
+        self.assertEqual(r.status_code,200,r.text[:200] if r.status_code!=200 else '')
+        prs=Presentation(BytesIO(r.content));self.assertEqual(len(prs.slides),5)
+        notas='\n'.join(sl.notes_slide.notes_text_frame.text for sl in prs.slides)
+        self.assertIn('Página 3:',notas);self.assertIn('Página 4:',notas)
+
     def test_apresentacao_comparacao_geometria_e_paginacao(self):
         a=analisar_orcamento(documento(comparacao=True));p=Presentation(BytesIO(construir_apresentacao(a,True)))
         self.assertEqual(len(p.slides),6)

@@ -2,6 +2,42 @@
 
 Atualizado em 5 de novembro de 2026.
 
+## Confirmação e alertas na exportação do orçamento — 5 de novembro
+
+Relato do utilizador: no PDF de Castelo Branco, assinalar «Confirmei no PDF» não
+disponibilizava a apresentação. Reproduzido no ficheiro original: preparação
+válida, sem pendências de dados, com dois alertas bloqueantes de diferenças entre
+gráficos e quadros nas páginas 14 e 16. A confirmação global não substitui as
+decisões explícitas exigidas para cada alerta. Os controlos estavam afastados da
+confirmação e o motivo do bloqueio era pouco claro.
+
+- `OrcamentoAutomatico.jsx` mostra a contagem de decisões em falta e um atalho
+  para as resolver. Os alertas bloqueantes, as respetivas fontes e decisões passam
+  a estar agrupados junto da exportação. Os avisos informativos permanecem na
+  leitura dos resultados; nenhum alerta é eliminado ou aceite automaticamente.
+- A confirmação final só fica disponível quando os dados estão preparados e
+  todas as decisões estão registadas. Alterar uma decisão retira a confirmação
+  anterior. Uma confirmação antiga não permite saltar alertas. A área de geração
+  apresenta uma lista das pendências e uma ligação direta aos controlos em falta.
+- A decisão mantém o âmbito existente: usar os quadros conferidos e omitir a
+  comparação entre anos. Backend, assinaturas, validações e conteúdo financeiro
+  não foram flexibilizados; o servidor continua a exigir todos os códigos de
+  decisão e a confirmação. Não se presumiu a causa das diferenças dos gráficos.
+
+Verificação: 90 testes backend, 24 JavaScript, lint/build e diff sem erros. Nova
+regressão com dois alertas: sem decisões ou com apenas uma, exportação bloqueada;
+ambas sem confirmação também bloqueiam; com ambas e revisão, gera e conserva as
+fontes dos dois alertas nas notas. Teste com o PDF real pela API local: 400 com
+zero/uma decisão, 200 com ambas e confirmação; PPTX de cinco diapositivos e duas
+tabelas em `/private/tmp/contasclaras-castelo-exportacao`, fora do Git. Foi repetida
+a leitura OCR integral do original nesta verificação.
+
+No Firefox, testado o mesmo PDF de 188 páginas: contagem 2 → 1 → 0, confirmação
+inicialmente indisponível, disponível após ambas as decisões e botão de gerar
+disponível apenas depois da confirmação final. Desmarcar uma decisão voltou a
+retirar a confirmação e a bloquear. Separador de teste fechado, restantes
+preservados. Continuação na branch `chore/limpeza-e-interface`; main preservada.
+
 ## Limpeza e renovação da interface — 5 de novembro
 
 Pedido: remover o que fosse dispensável e melhorar o design da página, mais

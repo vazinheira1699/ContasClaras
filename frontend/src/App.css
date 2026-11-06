@@ -126,6 +126,12 @@ progress { width: 100%; height: 10px; accent-color: var(--verde); }
 .acoes-apresentacao > button:not(:disabled):hover { background: #e0ebd9; }
 .acoes-apresentacao > button:last-of-type:not(:disabled):hover { background: var(--verde-escuro); }
 .acoes-apresentacao > p { font-size: .84rem; }
+.decisoes-orcamento { background: #ffffffb8; }
+.decisao-orcamento { margin: 18px 0; }
+.decisao-orcamento h4 { margin-bottom: 10px; font-size: 1rem; }
+.decisoes-orcamento p, .pendencias-orcamento { font-size: .84rem; }
+.pendencias-orcamento { margin-top: 20px; padding: 16px 18px; border: 1px solid #d5c290; border-radius: 10px; background: #fbf3df; }
+.pendencias-orcamento p { color: #75551d; margin-bottom: 8px; }
 .confirmacao-execucao { display: flex; gap: 12px; align-items: flex-start; margin-top: 20px; font-size: .87rem; font-weight: 500; }
 .confirmacao-execucao input { flex-shrink: 0; width: 18px; height: 18px; margin: 4px 0 0; }
 .aviso, .erro { padding: 16px 18px; border-radius: 10px; border-left: 3px solid #af803b; background: #fbf3df; color: #75551d; overflow-wrap: anywhere; }
