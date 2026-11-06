@@ -164,6 +164,11 @@ fieldset { margin: 20px 0; border: 1px solid #b8c4d4; padding: 16px; }
 .tabela-auto th, .tabela-auto td { text-align: left; padding: 10px; border-bottom: 1px solid #dde3eb; vertical-align: top; }
 .tabela-auto td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .execucao-automatica .tabela-auto td:nth-child(4) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.execucao-automatica input:not([type='checkbox']) { box-sizing: border-box; padding: 10px; border: 1px solid #96b5ae; border-radius: 6px; background: white; color: #172b4d; font: inherit; font-variant-numeric: tabular-nums; margin-bottom: 12px; }
+.execucao-automatica input.valor-auto { font-size: 1.5rem; }
+.execucao-automatica .tabela-auto input { min-width: 145px; }
+.execucao-automatica .fonte-auto textarea { box-sizing: border-box; min-width: 220px; }
+.execucao-automatica :focus-visible { outline: 3px solid #2457a7; outline-offset: 2px; }
 .tabela-auto caption { text-align: left; padding: 12px 0; font-weight: bold; }
 .orcamento-automatico article.aviso { margin-top: 20px; padding: 16px; }
 .fonte-auto > details { display: inline-block; margin-right: 12px; }

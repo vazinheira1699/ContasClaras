@@ -2,6 +2,50 @@
 
 Atualizado em 5 de novembro de 2026.
 
+## Edição no painel automático de execução — 5 de novembro
+
+Pedido explícito: permitir editar valores antes da apresentação diretamente no
+painel automático. Branch `feat/editar-execucao-automatica`, a partir de `main`
+limpo (`cbeff26`). Mantém Orçamento Inicial, percursos manuais, `qwen3:14b` local
+e o gerador/design/animações existentes.
+
+- Os oito valores do resumo e as colunas previsto/cobrado ou dotações/pago dos
+  capítulos passam a campos editáveis, com vírgula decimal. Também é possível
+  corrigir página e excerto literal, dentro das páginas reconhecidas da tabela.
+  Entidade, período, códigos, designações e mapas não são alterados pelo cliente.
+- Qualquer edição retira a confirmação humana e invalida cálculos, somas e mapas.
+  Resultados antigos deixam de ser apresentados como válidos. O botão «Validar
+  valores e fontes editados» volta a conferir tudo no servidor; depois é necessária
+  nova confirmação. É possível repor explicitamente os valores extraídos.
+- POST `/validar-execucao-automatica` recebe PDF, assinatura da análise original
+  e edição tipada dos valores/fontes. Relê a origem, verifica a presença literal
+  dos excertos/montantes e reutiliza os limites, equações e validadores de capítulos.
+  Exige todos os campos/códigos, incluindo zeros. Recalcula a associação e a
+  comparação dos mapas lidos no servidor, sem aceitar mapas ou provas do cliente.
+- A revisão passa a ser manual: presença literal e somas não certificam por si
+  só a interpretação da coluna/rubrica. Esta limitação é indicada no painel e
+  nas notas da apresentação quando há alterações. Valores sem evidência ou
+  diferenças por resolver continuam a bloquear a geração.
+- A exportação automática aceita a edição, volta a validá-la e compara a assinatura
+  do resultado revisto. Usa os valores revistos na apresentação; não os substitui
+  silenciosamente pelos extraídos. Mudanças posteriores da fonte ou da edição
+  exigem nova validação. Pedidos anteriores sem edição continuam compatíveis.
+- JSON versão 9 conserva valores/fontes editados como rascunho, associados ao PDF
+  original. Reabrir relê a origem, recupera apenas a edição e exige nova validação
+  e confirmação; nunca restaura provas ou metadados guardados. Continua a aceitar
+  versão 8. Orçamento v7 e projetos manuais anteriores permanecem inalterados.
+
+Verificações: 89 testes backend e 23 JavaScript, lint/build e diff sem erros.
+Cobrem correção com retificação literal exportada no PPTX e anotada nas notas,
+fontes/montantes inventados, campos/códigos/metadados indevidos, limites, edição
+após validação, divergências nos mapas e recuperação de JSON sem provas antigas.
+No Firefox local, Sousel apresentou os campos editáveis: editar retirou a
+confirmação e os resultados anteriores; um cêntimo sem fonte foi rejeitado;
+repor o montante e validar recuperou cálculos/mapas, mantendo nova confirmação
+obrigatória. Capítulos editáveis observados no navegador. A recuperação v9 foi
+verificada por testes JavaScript; o seletor nativo impediu concluir essa observação
+gráfica. Ficheiros de teste em `/private/tmp`, fora do Git.
+
 ## Preparação automática da execução orçamental — 5 de novembro
 
 Continuação autorizada pelo utilizador. Branch `feat/execucao-automatica`, iniciada

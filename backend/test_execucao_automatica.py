@@ -10,7 +10,7 @@ from pathlib import Path
 import pymupdf
 from pptx import Presentation
 
-from execucao_automatica import analisar_execucao, ler_tabela
+from execucao_automatica import analisar_execucao, aplicar_edicao, ler_tabela
 from execucao_mapas import RECEITA_HEADER, DESPESA_HEADER
 from identificacao import identificar_documento
 from leitura_pdf import CACHE, ler_documento
@@ -22,6 +22,12 @@ VALIDAR=next(r.endpoint for r in app.routes if r.path=='/validar-execucao')
 
 def analisar(d):return analisar_execucao(d,converter_montante,formatar_decimal,VALIDAR)
 def fmt(v):return formatar_decimal(Decimal(v))
+
+
+def edicao(a):
+    return {'campos':copy.deepcopy(a['resumo']['dados']['campos']), **{
+        t:{r['codigo']:{k:copy.deepcopy(r[k]) for k in ('previsto','executado','fonte')} for r in a['categorias'][t]['rubricas']}
+        for t in ('receitas','despesas')}}
 
 
 def documento(mapas=False,pago='500',mapa_pago=None,deslocamento=0):
@@ -134,6 +140,73 @@ class TestExecucaoAutomatica(unittest.TestCase):
         taxas=a['conferencia_mapas']['resultado']['taxas'];despesa=taxas[1]
         self.assertEqual(despesa['publicada'],'40,79');self.assertEqual(despesa['calculada_total'],'41,06')
         self.assertTrue(despesa['confere_corrente']);self.assertFalse(despesa['confere_total'])
+
+    def test_edicao_com_retificacao_literal_e_exportada_sem_repor_extracao(self):
+        d=documento()
+        fonte='Retificação das dotações da despesa e do capítulo Pessoal\n1 200,00\n500,00'
+        d['paginas'][2]['texto']+='\n'+fonte
+        b=pdf(atualizar(d));args={'ficheiro':('execucao.pdf',b,'application/pdf')}
+        a=asyncio.run(post('/preparar-execucao-automatica',files=args)).json()
+        self.assertTrue(a['preparado'],a['pendencias'])
+        e=edicao(a)
+        e['campos']['dotacoes_despesa']={'valor':'1200,00','fonte':{'pagina':3,'excerto':fonte}}
+        e['despesas']['0100000000'].update(previsto='1.200,00',fonte={'pagina':3,'excerto':fonte})
+        p={'assinatura_origem':a['assinatura'],'edicao':e}
+        r=asyncio.run(post('/validar-execucao-automatica',files=args,data={'revisao':json.dumps(p)}))
+        self.assertEqual(r.status_code,200,r.text)
+        v=r.json();self.assertTrue(v['preparado'],v['pendencias'])
+        self.assertEqual(v['resumo']['dados']['campos']['dotacoes_despesa']['valor'],'1 200,00')
+        self.assertIn('Dotações da despesa',v['alteracoes'])
+        self.assertNotEqual(v['assinatura'],a['assinatura'])
+        p.update(assinatura=v['assinatura'],confirmado=False,decisoes=[],animacoes=False)
+        self.assertEqual(asyncio.run(post('/gerar-execucao-automatica',files=args,data={'revisao':json.dumps(p)})).status_code,400)
+        p['confirmado']=True
+        r=asyncio.run(post('/gerar-execucao-automatica',files=args,data={'revisao':json.dumps(p)}))
+        self.assertEqual(r.status_code,200,r.text[:100] if r.status_code!=200 else '')
+        prs=Presentation(BytesIO(r.content))
+        textos='\n'.join(sh.text for sl in prs.slides for sh in sl.shapes if sh.has_text_frame)
+        self.assertIn('1 200,00',textos)
+        self.assertTrue(any('Revisão manual no painel automático' in sl.notes_slide.notes_text_frame.text for sl in prs.slides))
+        p['edicao']['campos']['dotacoes_despesa']['fonte']['excerto']='Retificação das dotações da despesa e do capítulo Pessoal\n1 200,00'
+        self.assertEqual(asyncio.run(post('/gerar-execucao-automatica',files=args,data={'revisao':json.dumps(p)})).status_code,409)
+        p['edicao']['campos']['dotacoes_despesa']['valor']='1 100,00'
+        self.assertNotEqual(asyncio.run(post('/gerar-execucao-automatica',files=args,data={'revisao':json.dumps(p)})).status_code,200)
+        p['assinatura_origem']='b'*64
+        self.assertEqual(asyncio.run(post('/validar-execucao-automatica',files=args,data={'revisao':json.dumps(p)})).status_code,409)
+
+    def test_edicao_nao_aceita_montantes_fontes_metadados_ou_codigos_inventados(self):
+        d=documento();a=analisar(d)
+        for caso in ('montante','excerto','pagina','codigo','campo','metadados','formato','capitulo','limite','negativo'):
+            e=edicao(a)
+            if caso=='montante':e['campos']['receita_cobrada']['valor']='601,00'
+            if caso=='excerto':e['campos']['receita_cobrada']['fonte']['excerto']='Receita cobrada 600,00 inventada'
+            if caso=='pagina':e['campos']['receita_cobrada']['fonte']['pagina']=999
+            if caso=='codigo':del e['receitas']['0500000000']
+            if caso=='campo':del e['campos']['saldo_anterior']
+            if caso=='metadados':e['data_referencia']='2028-01-01'
+            if caso=='formato':e['campos']['receita_cobrada']['valor']='600.00'
+            if caso=='capitulo':e['receitas']['0100000000']['previsto']='999,00'
+            if caso=='limite':e['campos']['receita_cobrada']['valor']='9'*30
+            if caso=='negativo':e['campos']['receita_cobrada']['valor']='-600,00'
+            with self.subTest(caso=caso),self.assertRaises(Exception) as ctx:
+                aplicar_edicao(d,a,e,converter_montante,formatar_decimal,VALIDAR)
+            self.assertIn(ctx.exception.status_code,(400,422))
+
+    def test_edicao_volta_a_conferir_somas_saldo_e_mapas_sem_aceitar_provas(self):
+        d=documento(mapas=True);a=analisar(d);e=edicao(a)
+        v=aplicar_edicao(d,a,e,converter_montante,formatar_decimal,VALIDAR)
+        self.assertTrue(v['preparado']);self.assertTrue(v['conferencia_mapas']['resultado']['coincide'])
+        self.assertEqual(a['assinatura'],v['assinatura_origem'])
+        e['campos']['dotacoes_despesa']['valor']='500,00'
+        e['despesas']['0100000000']['previsto']='500,00'
+        v=aplicar_edicao(d,a,e,converter_montante,formatar_decimal,VALIDAR)
+        self.assertTrue(v['categorias']['despesas']['verificacao']['coincide'])
+        self.assertFalse(v['preparado']);self.assertFalse(v['conferencia_mapas']['resultado']['coincide'])
+        self.assertTrue(a['conferencia_mapas']['resultado']['coincide'])
+        e=edicao(a);e['campos']['receita_cobrada']['valor']='400,00'
+        v=aplicar_edicao(d,a,e,converter_montante,formatar_decimal,VALIDAR)
+        self.assertFalse(v['validacao']['coincide']);self.assertFalse(v['categorias']['receitas']['verificacao']['coincide'])
+        self.assertFalse(v['preparado'])
 
 
 if __name__=='__main__':unittest.main()

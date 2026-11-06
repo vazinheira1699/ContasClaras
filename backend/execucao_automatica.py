@@ -2,13 +2,14 @@
 import hashlib
 import json
 import re
+from copy import deepcopy
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from execucao import PedidoExecucao, conferir_fontes
+from execucao import Campo, Fonte, PedidoExecucao, ROTULOS, conferir_fontes
 from execucao_categorias import (GrupoExecucao, PedidoApresentacaoExecucao,
                                 conferir_extracao_capitulos, validar_capitulos)
 from execucao_mapas import MapasExecucao, assinatura_resumo, comparar_mapas, ler_mapa_ncp26
@@ -20,6 +21,32 @@ DINHEIRO = r'[+-]?(?:\d{1,3}(?:[ .]\d{3})+|\d+),\d{2}'
 PERCENTAGEM = r'\d+(?:,\d{1,3})?%'
 LINHA = re.compile(r'^(.+?)\s+('+DINHEIRO+r')\s+('+DINHEIRO+r')\s+('+DINHEIRO+r')\s+('+PERCENTAGEM+r')(?:\s+('+PERCENTAGEM+r'))?(.*)$')
 TOTAIS = {'total das receitas (-saldo)':'sem_saldo', 'total das receitas':'com_saldo', 'total das despesas':'despesa'}
+
+
+class MontanteRevisto(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    valor: str = Field(max_length=30)
+    fonte: Fonte
+
+
+class CapituloRevisto(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    previsto: str = Field(max_length=30)
+    executado: str = Field(max_length=30)
+    fonte: Fonte
+
+
+class EdicaoExecucao(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    campos: dict[Campo, MontanteRevisto]
+    receitas: dict[str, CapituloRevisto] = Field(max_length=30)
+    despesas: dict[str, CapituloRevisto] = Field(max_length=30)
+
+
+def assinar(analise):
+    analise.pop('assinatura', None)
+    analise['assinatura'] = hashlib.sha256(json.dumps(analise, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return analise
 
 
 def fonte(pagina, excerto):
@@ -178,22 +205,113 @@ def analisar_execucao(documento, converter, formatar, validar_resumo):
     a={'ficheiro':documento['ficheiro'],'pdf_sha256':documento['pdf_sha256'],'resumo':resumo.model_dump(mode='json') if resumo else None,
        'categorias':categorias,'validacao':validacao,'conferencia_mapas':conferencia,'alertas':alertas,'pendencias':pendencias,'preparado':not pendencias,
        'nota':'Resumo e capítulos reconhecidos com fontes. A conferência aritmética e dos mapas não substitui a revisão humana nem a auditoria das sub-rubricas.'}
-    a['assinatura']=hashlib.sha256(json.dumps(a,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
-    return a
+    return assinar(a)
+
+
+def aplicar_edicao(documento, original, edicao, converter, formatar, validar_resumo):
+    """Revisão manual dos valores; nenhuma prova ou metadado vem do cliente."""
+    try:
+        edicao = EdicaoExecucao.model_validate(edicao)
+    except ValidationError:
+        raise HTTPException(422, 'A edição deve conter os oito campos, todos os capítulos e respetivas fontes, sem outros dados.')
+    if not original['resumo'] or any(t not in original['categorias'] for t in ('receitas', 'despesas')):
+        raise HTTPException(422, 'Faltam tabelas reconhecidas completas. Utilize o percurso manual para este documento.')
+    if set(edicao.campos) != set(ROTULOS):
+        raise HTTPException(422, 'Preencha os oito campos do resumo. Não foram presumidos valores em falta.')
+    a = deepcopy(original)
+    alteracoes = []
+    def normalizar_valor(texto, rotulo, negativo=False):
+        v = converter(texto, rotulo)
+        if abs(v) > Decimal('999999999999.99') or (v < 0 and not negativo):
+            raise HTTPException(400, f'Montante fora do âmbito deste resumo: {rotulo}.')
+        return formatar(v)
+    for chave, campo in edicao.campos.items():
+        anterior = a['resumo']['dados']['campos'][chave]
+        novo = campo.model_dump(mode='json')
+        novo['valor'] = normalizar_valor(campo.valor, ROTULOS[chave], chave == 'saldo_execucao')
+        if novo != anterior: alteracoes.append(ROTULOS[chave])
+        a['resumo']['dados']['campos'][chave] = novo
+    resumo = PedidoExecucao.model_validate(a['resumo'])
+    # Fontes conferidas só nas páginas do resumo reconhecido, nunca em páginas
+    # arbitrárias ou em texto fornecido sem correspondência com o PDF original.
+    conferir_fontes(resumo.dados, {n: documento['paginas'][n-1]['texto'] for n in resumo.paginas})
+    a['validacao'] = validar_resumo(resumo)
+    recalculadas = {
+        'Os totais ou o saldo de execução não coincidem. Confirme as fontes no percurso manual.',
+        'As somas dos capítulos de receitas não coincidem com o resumo.',
+        'As somas dos capítulos de despesas não coincidem com o resumo.',
+        'Os mapas detalhados não coincidem com o resumo. A conferência não foi retirada automaticamente.',
+    }
+    a['pendencias'] = [p for p in a['pendencias'] if p not in recalculadas]
+    if not a['validacao']['coincide']:
+        a['pendencias'].append('Os totais ou o saldo de execução não coincidem. Reveja os valores editados.')
+    for tipo in ('receitas', 'despesas'):
+        grupo = GrupoExecucao.model_validate(a['categorias'][tipo])
+        revistos = getattr(edicao, tipo)
+        if set(revistos) != {r.codigo for r in grupo.rubricas}:
+            raise HTTPException(422, f'A edição deve preservar todos os códigos de {tipo}, incluindo os de valor zero.')
+        for r in grupo.rubricas:
+            novo = revistos[r.codigo]
+            valores = {c: normalizar_valor(getattr(novo, c), r.designacao) for c in ('previsto', 'executado')}
+            if any(getattr(r, c) != v for c, v in valores.items()) or r.fonte != novo.fonte:
+                alteracoes.append(f'{tipo}, capítulo {r.codigo[:2]}')
+            r.previsto, r.executado, r.fonte = valores['previsto'], valores['executado'], novo.fonte
+        conferir_extracao_capitulos(grupo, {n: documento['paginas'][n-1]['texto'] for n in grupo.paginas}, resumo.dados.data_referencia)
+        v = validar_capitulos(resumo, grupo, converter, formatar)
+        a['categorias'][tipo] = {**grupo.model_dump(mode='json'), 'verificacao': v}
+        if not v['coincide']: a['pendencias'].append(f'As somas dos capítulos de {tipo} não coincidem com o resumo.')
+    if alteracoes:
+        resumo.dados.observacoes.append('Revisão manual no painel automático: ' + '; '.join(alteracoes) + '. Valores e fontes revistos; a presença literal e as somas não certificam a interpretação das colunas.')
+    a['resumo'] = resumo.model_dump(mode='json')
+    if a['conferencia_mapas']:
+        # Reutilizar apenas mapas lidos no servidor. A assinatura anterior deixou
+        # de ser válida após editar; associar e comparar de novo com este resumo.
+        mapas = MapasExecucao.model_validate(a['conferencia_mapas']['mapas'])
+        mapas.assinatura_resumo = assinatura_resumo(resumo)
+        v = comparar_mapas(resumo, mapas, converter, formatar, documento['pdf_sha256'])
+        a['conferencia_mapas'] = {'mapas': mapas.model_dump(mode='json'), 'resultado': v}
+        if not v['coincide']: a['pendencias'].append('Os mapas detalhados não coincidem com os valores editados. A conferência continua obrigatória.')
+    a['alteracoes'] = alteracoes
+    a['assinatura_origem'] = original['assinatura']
+    a['preparado'] = not a['pendencias']
+    a['nota'] = 'Revisão dos valores editados: fontes literais, cálculos, capítulos e mapas reconhecidos conferidos no servidor. É necessário confirmar no PDF a rubrica, a coluna e o período; esta verificação não substitui a revisão humana.'
+    return assinar(a)
+
+
+def ler_revisao(texto):
+    try:
+        p = json.loads(texto)
+        if not isinstance(p, dict): raise ValueError()
+        return p
+    except (ValueError, TypeError):
+        raise HTTPException(400, 'Pedido de revisão inválido.')
 
 
 def criar_rotas_execucao_auto(app,ler_pdf,converter,formatar,validar_resumo):
+    async def rever(ficheiro, pedido):
+        documento = await ler_pdf(ficheiro)
+        a = analisar_execucao(documento, converter, formatar, validar_resumo)
+        if 'edicao' in pedido:
+            if pedido.get('assinatura_origem') != a['assinatura']:
+                raise HTTPException(409, 'A análise da fonte mudou. Repita a preparação antes de validar as alterações.')
+            a = aplicar_edicao(documento, a, pedido['edicao'], converter, formatar, validar_resumo)
+        return a
+
     @app.post('/preparar-execucao-automatica')
     async def preparar(ficheiro:UploadFile=File(...)):
         return analisar_execucao(await ler_pdf(ficheiro),converter,formatar,validar_resumo)
 
+    @app.post('/validar-execucao-automatica')
+    async def validar(ficheiro: UploadFile = File(...), revisao: str = Form(..., max_length=250000)):
+        p = ler_revisao(revisao)
+        if 'edicao' not in p: raise HTTPException(400, 'Falta a edição a validar.')
+        return await rever(ficheiro, p)
+
     @app.post('/gerar-execucao-automatica')
-    async def exportar(ficheiro:UploadFile=File(...),revisao:str=Form(...,max_length=5000)):
-        try:
-            p=json.loads(revisao)
-            if not isinstance(p,dict) or type(p.get('confirmado')) is not bool:raise ValueError()
-        except (ValueError,TypeError):raise HTTPException(400,'Pedido de revisão inválido.')
-        a=analisar_execucao(await ler_pdf(ficheiro),converter,formatar,validar_resumo)
+    async def exportar(ficheiro:UploadFile=File(...),revisao:str=Form(...,max_length=250000)):
+        p=ler_revisao(revisao)
+        if type(p.get('confirmado')) is not bool: raise HTTPException(400, 'Pedido de revisão inválido.')
+        a=await rever(ficheiro, p)
         conferir_revisao(a,p.get('assinatura'),p.get('confirmado'),p.get('decisoes',[]))
         conf=a['conferencia_mapas']
         pedido=PedidoApresentacaoExecucao(**a['resumo'],receitas=a['categorias']['receitas'],despesas=a['categorias']['despesas'],
