@@ -96,7 +96,7 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
     } catch (e) { setErro(e.message); setConfirmado(false) }
     finally { setOcupado('') }
   }
-  return <section className="orcamento-automatico execucao-automatica">
+  return <section id="revisao" className="orcamento-automatico execucao-automatica">
     <h2>Preparação automática da execução orçamental</h2>
     {!analise && !erro && <p role="status">A extrair o resumo e os capítulos e a conferir os mapas reconhecidos…</p>}
     {erro && <p role="alert" className="erro">{erro}</p>}
@@ -136,6 +136,9 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
       {analise.conferencia_mapas && <MapasExecucao conferencia={analise.conferencia_mapas} solicitado somenteLeitura />}
       {analise.alertas.map((a) => <p className="aviso" key={a.codigo}>{a.titulo}: {a.mensagem}</p>)}
       <p>{analise.nota}</p>
+      <div id="apresentacao" className="acoes-apresentacao">
+      <p className="sobretitulo">03 / APRESENTAÇÃO</p>
+      <h3>Rever, confirmar, apresentar.</h3>
       {analise.assinatura_origem && <button disabled={bloqueado || !analise.por_validar} onClick={validarEdicao}>{ocupado === 'execucao-auto-validar' ? 'A validar valores e fontes…' : 'Validar valores e fontes editados'}</button>}
       <button disabled={bloqueado} onClick={() => guardar(JSON.stringify({ versao_formato: 9, modo: 'execucao_automatica', pdf_sha256: hashPdf, ficheiro_origem: documento.ficheiro, guardado_em: new Date().toISOString(), edicao: analise.assinatura_origem ? edicaoExecucaoAutomatica(analise) : null, analise }, null, 2), 'contasclaras-execucao-automatica.json', 'application/json')}>Guardar preparação em JSON</button>
       <label className="confirmacao-execucao"><input type="checkbox" checked={confirmado} disabled={bloqueado || !analise.preparado} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no PDF os valores, período, colunas, saldo anterior e fontes.</label>
@@ -143,6 +146,7 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
       {ps.length > 0 && <p role="status">Antes de exportar: {ps.join(' ')}</p>}
       <button disabled={bloqueado || ps.length > 0} onClick={exportar}>{ocupado === 'execucao-auto-powerpoint' ? 'A conferir a fonte e a gerar…' : 'Gerar PowerPoint de execução revisto'}</button>
       <p>O servidor volta a conferir a fonte. O PowerPoint mantém o tema, os gráficos e as tabelas editáveis da execução.</p>
+      </div>
     </>}
   </section>
 }

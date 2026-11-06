@@ -11,6 +11,7 @@ import LeituraDocumento from './LeituraDocumento'
 import { prepararPdf } from './leituraPdf'
 import OrcamentoAutomatico from './OrcamentoAutomatico'
 import ExecucaoAutomatica from './ExecucaoAutomatica'
+import CabecalhoProjeto, { IconeProjeto } from './CabecalhoProjeto'
 
 
 function GraficoOrcamento({ totais }) {
@@ -186,6 +187,7 @@ function App() {
   const [ocupado, setOcupado] = useState('')
   const [totais, setTotais] = useState(null)
   const [validacao, setValidacao] = useState(null)
+  const [aArrastar, setAArrastar] = useState(false)
 
   async function fazerPedido(url, pdf = ficheiro) {
     const dados = new FormData()
@@ -712,31 +714,43 @@ function App() {
 
   return (
     <PdfFonteContext.Provider value={{ abrir: setFonteVisualizacao, total: documento?.total_paginas ?? 0, ocupado: Boolean(ocupado) }}>
+    <a className="saltar-conteudo" href="#carregar-documento">Saltar para carregar documento</a>
     <main>
-      <h1>ContasClaras</h1>
-      <p>Consulte o documento e reveja as explicações da IA.</p>
+      <CabecalhoProjeto documento={documento} ocupado={ocupado} modo={modo} />
 
-      <form onSubmit={lerPDF}>
+      <form id="carregar-documento" className={`carregamento-projeto ${aArrastar ? 'a-arrastar' : ''}`} onSubmit={lerPDF}
+        onDragOver={(e) => { e.preventDefault(); if (!ocupado) setAArrastar(true) }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setAArrastar(false) }}
+        onDrop={(e) => {
+          e.preventDefault(); setAArrastar(false)
+          if (ocupado) return
+          const ficheiros = Array.from(e.dataTransfer.files)
+          if (ficheiros.length !== 1 || !ficheiros[0].name.toLowerCase().endsWith('.pdf')) { setErro('Selecione um único documento PDF.'); return }
+          if (inputPdf.current) inputPdf.current.files = e.dataTransfer.files
+          lerPDF(null, ficheiros[0])
+        }}>
+        <div className="cabecalho-carregamento"><span className="icone-carregamento"><IconeProjeto nome="carregar" /></span><div><p className="sobretitulo">01 / DOCUMENTO DE ORIGEM</p><h2>{documento ? 'Continuar com outro documento' : 'O ponto de partida é o PDF.'}</h2><p>Arraste um PDF para esta área ou selecione um ficheiro. A leitura começa automaticamente.</p></div></div>
         <label htmlFor="pdf">Selecione o documento PDF</label>
-        <p>A leitura começa automaticamente ao selecionar o ficheiro.</p>
 
         <input
           id="pdf"
           ref={inputPdf}
           type="file"
           accept=".pdf"
+          aria-describedby="nota-carregamento"
           disabled={Boolean(ocupado)}
           onChange={(evento) => { const pdf = evento.target.files?.[0]; if (pdf) lerPDF(null, pdf) }}
         />
 
-        <button
+        <div className="rodape-carregamento"><p id="nota-carregamento"><IconeProjeto nome="verificar" />Texto ou digitalização: a aplicação escolhe a forma de leitura.</p><button
           type="submit"
           disabled={!ficheiro || Boolean(ocupado)}
         >
           {ocupado === 'leitura' ? 'A preparar documento…' : documento ? 'Ler novamente' : 'Ler PDF'}
-        </button>
+        </button></div>
       </form>
-      {ocupado === 'leitura' && <section aria-label="Preparação do PDF" aria-busy="true">
+      {ocupado && <div className="atividade-projeto" role="status"><span aria-hidden="true" />{ocupado === 'leitura' ? 'A preparar o documento…' : ocupado.includes('powerpoint') ? 'A conferir os dados e a gerar a apresentação…' : 'Operação em curso. Aguarde a conclusão antes de continuar.'}</div>}
+      {ocupado === 'leitura' && <section className="progresso-projeto" aria-label="Preparação do PDF" aria-busy="true">
         <p role="status">{progressoLeitura
           ? progressoLeitura.fase === 'reconhecimento'
             ? `A reconhecer conteúdo visual — ${progressoLeitura.concluidas_ocr} de ${progressoLeitura.total_ocr} páginas necessárias concluídas. Página em processamento: ${progressoLeitura.pagina}.`
@@ -748,29 +762,26 @@ function App() {
         <p>A preparação é automática e decorre neste computador. Documentos digitalizados podem demorar alguns minutos.</p>
         <button type="button" onClick={() => controloLeitura.current?.abort()}>Cancelar leitura</button>
       </section>}
-      {documento && <p>PDF em análise: <strong>{documento.ficheiro}</strong></p>}
-
-      {documento && <LeituraDocumento documento={documento} />}
-      {documento && <IdentificacaoDocumento identificacao={documento.identificacao} modo={modo} />}
+      {documento && <div className="resumo-documento"><LeituraDocumento documento={documento} /><IdentificacaoDocumento identificacao={documento.identificacao} modo={modo} /></div>}
       {documento && <details className="ferramentas-pdf"><summary>Ferramentas avançadas do PDF</summary>
         <OcrDocumento key={hashPdf} documento={documento} ficheiro={ficheiro} ocupado={ocupado}
           setOcupado={setOcupado} carregarCopia={carregarCopia} />
       </details>}
 
-      {documento && <section>
+      {documento && <section className="escolha-percurso">
+        <div><p className="sobretitulo">02 / REVISÃO DOS DADOS</p><h2>O documento certo. A leitura certa.</h2><p>Confirme o tipo de análise no próprio PDF.</p></div>
         <label>Tipo de análise
           <select value={modo} disabled={Boolean(ocupado)} onChange={(e) => setModo(e.target.value)}>
             <option value="orcamento">Orçamento Inicial</option>
             <option value="execucao">Execução orçamental</option>
           </select>
         </label>
-        <p>A seleção escolhe o percurso de revisão; confirme o tipo no próprio PDF.</p>
       </section>}
 
       {documento && modo === 'orcamento' && <OrcamentoAutomatico key={hashPdf} documento={documento} ficheiro={ficheiro}
         hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />}
 
-      {documento && modo === 'orcamento' && <details><summary>Preparação manual do orçamento e projetos anteriores</summary>
+      {documento && modo === 'orcamento' && <details className="percurso-manual"><summary>Preparação manual do orçamento e projetos anteriores</summary>
       {(
         <section>
           <h2>Preparar apresentação</h2>
@@ -834,12 +845,12 @@ function App() {
       )}
 
       {documento && modo === 'execucao' && <ExecucaoAutomatica key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />}
-      {documento && <div hidden={modo !== 'execucao'}><details><summary>Extração e revisão manual da execução e projetos anteriores</summary>
+      {documento && <div hidden={modo !== 'execucao'}><details className="percurso-manual"><summary>Extração e revisão manual da execução e projetos anteriores</summary>
         <Execucao key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />
       </details></div>}
       {documento && (
         <>
-          <section>
+          <section className="consulta-fonte" id="consulta-fonte">
             <h2>{documento.ficheiro}</h2>
             <p>{documento.total_paginas} páginas</p>
 
@@ -1081,6 +1092,7 @@ function App() {
           adicionar={() => mudarLinhas(tipo)} remover={(i) => mudarLinhas(tipo, i)}
           verificar={() => verificarCategorias(tipo)} />
       ))}
+      <footer className="rodape-projeto"><span className="marca-rodape">ContasClaras</span><p>Dados com contexto. Fontes à vista. Revisão humana sempre necessária.</p><a href="#inicio">Voltar ao início ↑</a></footer>
     </main>
     {documento && fonteVisualizacao && <VisualizadorPdf key={hashPdf} ficheiro={ficheiro} total={documento.total_paginas}
       selecao={fonteVisualizacao} fechar={() => setFonteVisualizacao(null)} />}

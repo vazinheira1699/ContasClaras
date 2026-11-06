@@ -1,15 +1,28 @@
-* {
-  box-sizing: border-box;
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #1c3535;
+  background: #f5f4ee;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --verde: #184e46;
+  --verde-escuro: #103b35;
+  --tinta: #1c3535;
+  --secundario: #556965;
+  --linha: #dce3dc;
+  --suave: #edf3ee;
 }
-
-body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #f3f6fa;
-  color: #172b4d;
-}
-
-button,
-input {
-  font: inherit;
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; min-width: 320px; font-size: 15px; line-height: 1.65; }
+button, input, select, textarea { font: inherit; }
+a { color: var(--verde); text-underline-offset: 4px; }
+button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid #b15b2e; outline-offset: 4px; }
+[hidden] { display: none !important; }
+::selection { color: #103b35; background: #d5e7b7; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  button:hover, .atalho-projeto:hover svg { transform: none; }
 }

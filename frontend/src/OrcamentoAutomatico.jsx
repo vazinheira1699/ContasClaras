@@ -76,7 +76,7 @@ export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocup
     finally { setOcupado('') }
   }
 
-  return <section className="orcamento-automatico">
+  return <section id="revisao" className="orcamento-automatico">
     <h2>Preparação automática do orçamento</h2>
     {!analise && !erro && <p role="status">A extrair os quadros reconhecidos e a conferir totais, capítulos e fontes…</p>}
     {erro && <p className="erro" role="alert">{erro}</p>}
@@ -123,11 +123,15 @@ export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocup
         </details>
       })}
       <p>{analise.nota}</p>
+      <div id="apresentacao" className="acoes-apresentacao">
+      <p className="sobretitulo">03 / APRESENTAÇÃO</p>
+      <h3>Da revisão à apresentação.</h3>
       <button disabled={bloqueado} onClick={guardarProjeto}>Guardar preparação em JSON</button>
       <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado || !analise.preparado} checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no PDF os valores, capítulos, anos, fontes e decisões indicadas.</label>
       <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves na apresentação</label>
       {ps.length > 0 && <p role="status">Antes de exportar: {ps.join(' ')}</p>}
       <button disabled={bloqueado || ps.length > 0} onClick={exportar}>{ocupado === 'powerpoint-auto' ? 'A conferir a fonte e a gerar…' : 'Gerar PowerPoint revisto'}</button>
+      </div>
       <p>A fonte é novamente conferida no servidor. O PowerPoint mantém o tema visual, gráficos e tabelas editáveis; a comparação só é incluída quando foi confirmada nas fontes.</p>
     </>}
   </section>

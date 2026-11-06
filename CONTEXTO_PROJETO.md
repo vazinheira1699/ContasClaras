@@ -2,6 +2,53 @@
 
 Atualizado em 5 de novembro de 2026.
 
+## Limpeza e renovação da interface — 5 de novembro
+
+Pedido: remover o que fosse dispensável e melhorar o design da página, mais
+adequado às finanças autárquicas e com maior dinamismo. Branch solicitada
+`chore/limpeza-e-interface`, criada em `main` limpo (`01a25e0`). Esta etapa é
+guardada na branch para revisão visual; `main` conserva a versão anterior.
+
+- Removidos quatro recursos do template sem referências no código:
+  `frontend/src/assets/hero.png`, `react.svg`, `vite.svg` e
+  `frontend/public/icons.svg`. O favicon do template foi substituído por
+  `frontend/public/contasclaras.svg`, SVG local coerente com a nova marca.
+- O README genérico React/Vite foi substituído por instruções específicas do
+  frontend: execução, proxy, verificações e organização dos estilos. O HTML
+  passa a usar `pt-PT`, título ContasClaras e descrição adequados ao projeto.
+- Limpos `.DS_Store`, cache Python `backend/__pycache__` e build regenerável
+  `frontend/dist`. Ambientes/dependências instalados, modelos OCR, documentos de
+  teste, testes, contexto, lockfile e todos os recortes do PowerPoint são mantidos:
+  continuam necessários. A limpeza não altera o histórico Git.
+- `CabecalhoProjeto.jsx` acrescenta marca, introdução editorial, resumo do PDF
+  efetivamente carregado e navegação Documento → Revisão → Apresentação.
+  A atividade de geração usa o estado real da aplicação; as etapas não afirmam
+  que os dados financeiros estão certificados. Sem documento, os atalhos das
+  etapas seguintes não estão disponíveis.
+- Estilos consolidados em `index.css`/`App.css`: fundo creme, verde profundo,
+  tipografia do sistema e título serifado, cartões de valores legíveis, tabelas,
+  alertas, fontes e área de confirmação/exportação com hierarquia mais clara.
+  Sem bibliotecas, fontes externas ou serviços adicionais. Hover, foco, navegação
+  suave e indicador de atividade respeitam a preferência por movimento reduzido.
+- A área de upload aceita arrastar/largar um único PDF, reutilizando `lerPDF`
+  e a leitura automática existente; seleção nativa e reler continuam disponíveis.
+  O seletor mantém o ficheiro largado e documentos inválidos/múltiplos são
+  rejeitados sem substituir o trabalho atual. Há um atalho de teclado para saltar
+  diretamente para o carregamento. O seletor de modo permanece disponível.
+- Leitura/identificação passam a uma disposição conjunta; ferramentas e percursos
+  manuais são conservados. As duas preparações automáticas ganham âncoras de
+  revisão e apresentação. Mantêm-se edição, JSON, fontes, confirmação obrigatória
+  e bloqueios; backend, cálculos, modelo `qwen3:14b` e design do PPTX inalterados.
+
+Verificação: 89 testes backend, 23 JavaScript, lint/build e diff sem erros. No
+Firefox local, revistos a página inicial, o carregamento/identificação de Sousel
+e Quinta do Conde, valores/fontes, navegação por âncoras, bloqueio da geração sem
+confirmação e consulta real de página do PDF. Revisto o formulário em 320 × 480;
+ajustada a tipografia móvel após inspeção. Arrastar/largar usa o mesmo leitor,
+mas não foi feito um arrasto físico entre janelas nesta verificação. O separador
+de teste foi fechado, preservando os restantes. O build pode ser recriado com
+`npm run build`; `dist` fica fora do Git.
+
 ## Edição no painel automático de execução — 5 de novembro
 
 Pedido explícito: permitir editar valores antes da apresentação diretamente no
