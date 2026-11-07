@@ -18,6 +18,7 @@ export default function CabecalhoProjeto({ documento, ocupado, modo }) {
     ['grafico', 'Apresentação', 'Confirmar e gerar', '#apresentacao'],
   ]
   const entidade = documento?.identificacao?.entidades
+  const excel = documento?.formato === 'xlsx'
   return <>
     <header className="barra-projeto" id="inicio">
       <a className="marca-projeto" href="#inicio" aria-label="ContasClaras — início">
@@ -30,15 +31,15 @@ export default function CabecalhoProjeto({ documento, ocupado, modo }) {
       <div>
         <p className="sobretitulo">DOS DOCUMENTOS À COMPREENSÃO</p>
         <h1>Contas públicas.<br /><span>Leitura mais clara.</span></h1>
-        <p className="introducao-projeto">Interprete orçamentos e relatórios de execução, reveja os valores na fonte e prepare apresentações com rigor.</p>
-        <a className="atalho-projeto" href={documento ? '#revisao' : '#carregar-documento'}>{documento ? 'Rever o documento' : 'Começar com um PDF'}<IconeProjeto nome="seta" /></a>
+        <p className="introducao-projeto">Interprete orçamentos, relatórios de execução e balanços, reveja os valores na fonte e prepare apresentações com rigor.</p>
+        <a className="atalho-projeto" href={documento ? '#revisao' : '#carregar-documento'}>{documento ? 'Rever o documento' : 'Começar com um documento'}<IconeProjeto nome="seta" /></a>
       </div>
       {documento ? <aside className="documento-em-foco" aria-label="Documento em análise">
         <span className="etiqueta-projeto"><IconeProjeto nome="documento" />DOCUMENTO EM ANÁLISE</span>
         <h2>{documento.ficheiro}</h2>
-        <p>{entidade?.length === 1 ? entidade[0].valor : 'Confirme a entidade nas fontes identificadas.'}</p>
-        <dl><div><dt>Páginas</dt><dd>{documento.total_paginas}</dd></div><div><dt>Percurso selecionado</dt><dd>{modo === 'execucao' ? 'Execução orçamental' : 'Orçamento Inicial'}</dd></div></dl>
-        <span className="estado-documento">{documento.leitura?.completo ? 'Leitura concluída · revisão necessária' : 'Consulte o resultado da leitura'}</span>
+        <p>{excel ? 'Selecione e reveja a entidade no painel de balanço.' : entidade?.length === 1 ? entidade[0].valor : 'Confirme a entidade nas fontes identificadas.'}</p>
+        <dl><div><dt>{excel ? 'Entidades' : 'Páginas'}</dt><dd>{excel ? documento.entidades.length : documento.total_paginas}</dd></div><div><dt>Percurso selecionado</dt><dd>{excel ? 'Balanço patrimonial' : modo === 'execucao' ? 'Execução orçamental' : 'Orçamento Inicial'}</dd></div></dl>
+        <span className="estado-documento">{excel ? `Livro identificado · período ${documento.ano ?? 'por confirmar'}` : documento.leitura?.completo ? 'Leitura concluída · revisão necessária' : 'Consulte o resultado da leitura'}</span>
       </aside> : <aside className="ilustracao-projeto" aria-label="Previsões, cobranças e pagamentos são analisados separadamente">
         <span className="etiqueta-projeto"><IconeProjeto nome="documento" />LEITURA COM CONTEXTO</span>
         <p className="frase-projeto">Previsto é uma coisa.<br /><strong>Executado é outra.</strong></p>

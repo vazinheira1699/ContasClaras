@@ -72,19 +72,27 @@ def ler_grupo(documento, candidato, tipo, ano):
     municipal=any('orcamento municipal' in normalizar(l) for l in linhas[:5])
     inicio=next((i for i,l in enumerate(linhas) if
                  re.fullmatch(r'quadro \d+\s*[-–—]?\s*orcamento '+('receita' if tipo=='receitas' else 'despesa'),normalizar(l))
-                 if municipal),None) if municipal else next((i for i,l in enumerate(linhas) if normalizar(l)=='codigo'),None)
+                 if municipal),None) if municipal else next((i for i,l in enumerate(linhas) if
+                    normalizar(l)=='codigo' or re.fullmatch(r'codigo descricao previsto % (?:receita|despesa) total',normalizar(l))),None)
     if inicio is None: raise ValueError(f'Cabeçalho do quadro de {tipo} não reconhecido.')
     fim=next((i for i in range(inicio+1,len(linhas)) if
-              re.match(r'^total geral(?:\s|$)' if municipal else r'^total das (receitas|despesas)$',normalizar(linhas[i]))),None)
+              re.match(r'^total geral(?:\s|$)' if municipal else r'^total das (receitas|despesas)(?:\s|$)',normalizar(linhas[i]))),None)
     if fim is None: raise ValueError(f'Falta o total publicado no quadro de {tipo}.')
     ocr=pagina.get('metodo_leitura')=='ocr'
     rubricas=[]
     i=inicio+1
     while i < fim:
         linha=linhas[i]
-        inline=re.fullmatch(r'(\d{2})\s+(.+?)\s+(\d[\d .]*(?:,\d{1,2})?)\s+(\d+(?:,\d+)?%)',linha) if municipal else None
+        # O reconhecimento de texto pode colocar código, descrição, montante e
+        # percentagem numa única linha, também nos quadros de freguesia.
+        # Preservar a ordem conhecida das colunas e o excerto literal completo.
+        inline=re.fullmatch(r'(\d{2})\s+(.+?)\s+(\d[\d .]*(?:,\d{1,2})?)\s+(\d+(?:,\d+)?%)',linha) if municipal else re.fullmatch(
+            r'(\d{2}(?:0{8})?)\s+(.+?)\s+(\d[\d .]*(?:,\d{1,2})?)\s+(\d+(?:,\d+)?%)',linha)
         if inline:
             codigo,nome,numero,percentagem=inline.groups(); excerto=linha
+            codigo=codigo[:2]
+            if re.search(r'(?<![\w.,])\d[\d .]*,\d{1,2}(?!\d)',nome):
+                raise ValueError(f'A rubrica {codigo} de {tipo} tem colunas monetárias adicionais ou ambíguas.')
             v=montante(numero,ocr)
         elif not municipal and CODIGO.fullmatch(linha):
             codigo=CODIGO.fullmatch(linha)[1]
@@ -115,8 +123,16 @@ def ler_grupo(documento, candidato, tipo, ano):
         if not m: raise ValueError(f'O total geral de {tipo} tem colunas ambíguas.')
         total=montante(m[1],ocr);excerto_total=linhas[fim]
     else:
-        if fim+1>=len(linhas):raise ValueError(f'Falta o montante total de {tipo}.')
-        total=montante(linhas[fim+1],ocr);excerto_total='\n'.join(linhas[fim:fim+2])
+        m=re.fullmatch(r'Total das (?:Receitas|Despesas)\s+(\d[\d .]*(?:,\d{1,2})?)\s+(\d+(?:,\d+)?%)',linhas[fim],re.I)
+        if m:
+            total=montante(m[1],ocr);excerto_total=linhas[fim]
+            percentual=Decimal(m[2][:-1].replace(',','.'))
+            if percentual not in ({Decimal(100)} if total else {Decimal(0),Decimal(100)}):
+                raise ValueError(f'A percentagem do total de {tipo} não corresponde ao quadro completo.')
+        else:
+            if normalizar(linhas[fim]) not in ('total das receitas','total das despesas') or fim+1>=len(linhas):
+                raise ValueError(f'O total publicado de {tipo} está incompleto ou tem colunas ambíguas.')
+            total=montante(linhas[fim+1],ocr);excerto_total='\n'.join(linhas[fim:fim+2])
     soma=sum((montante(r['valor']) for r in rubricas),Decimal(0))
     if soma != total: raise ValueError(f'A soma dos capítulos de {tipo} ({euros(soma)} €) difere do total publicado ({euros(total)} €).')
     # Também conferir a coluna de percentagens, sem a usar como montante.

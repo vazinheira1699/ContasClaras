@@ -6,6 +6,7 @@ export default function LeituraDocumento({ documento }) {
   return <section aria-label="Resultado da leitura automática">
     <h2>{leitura.completo ? 'Documento preparado para análise' : 'Documento parcialmente lido'}</h2>
     <p>As {documento.total_paginas} páginas foram examinadas automaticamente. O PDF original foi conservado.</p>
+    {documento.avisos_ficheiro?.map((a) => <p key={a.codigo} className="aviso" role="status">{a.mensagem}</p>)}
     {leitura.paginas_ocr.length > 0 && <p>Foi reconhecido texto em conteúdo visual de {leitura.paginas_ocr.length} páginas. A revisão dos montantes, colunas e períodos continua necessária.</p>}
     {leitura.paginas_falhadas.length > 0 && <div className="aviso" role="alert">
       <p>Não foi possível ler integralmente as páginas {leitura.paginas_falhadas.join(', ')}. A extração dessas páginas fica bloqueada. Tente «Ler novamente»; as restantes páginas continuam disponíveis.</p>

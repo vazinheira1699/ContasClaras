@@ -21,7 +21,7 @@ from fastapi import File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from identificacao import identificar_documento
+from identificacao import identificar_documento, avisos_nome_documento
 from pdf_ocr import configuracao, ler_metadados_ocr
 from pdf_visualizacao import LIMITE_BYTES
 
@@ -150,6 +150,7 @@ def eventos_leitura(conteudo, nome):
     dados = obter_cache(chave)
     if dados:
         dados['ficheiro'] = nome
+        dados['avisos_ficheiro'] = avisos_nome_documento(nome, dados['identificacao'])
         yield {'tipo':'concluido','documento':dados}
         return
     if not LEITURA_LOCK.acquire(blocking=False):
@@ -213,6 +214,7 @@ def eventos_leitura(conteudo, nome):
                      'aviso':'A leitura ficou incompleta. Algumas páginas exigem revisão.' if falhas else
                              None if any(p['texto'].strip() for p in paginas) else 'Não foi encontrado texto legível.',
                      'identificacao':identificar_documento([p if p['metodo_leitura'] != 'falha' else {**p,'texto':''} for p in paginas])}
+            dados['avisos_ficheiro'] = avisos_nome_documento(nome, dados['identificacao'])
             guardar_cache(chave,dados)
             yield {'tipo':'concluido','documento':dados}
     finally:

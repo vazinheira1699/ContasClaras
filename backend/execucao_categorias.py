@@ -282,4 +282,4 @@ def criar_rotas_categorias(app, ler_pdf, converter, formatar, validar_resumo):
         return validar_capitulos(pedido.resumo, pedido.grupo, converter, formatar)
 
     from execucao_powerpoint import criar_rota_powerpoint
-    criar_rota_powerpoint(app, converter, formatar, validar_resumo)
+    criar_rota_powerpoint(app, converter, formatar, validar_resumo, ler_pdf)

@@ -9,6 +9,13 @@ export const camposExecucao = {
   saldo_execucao: 'Saldo de execução apresentado',
 }
 
+export function rotulosExecucao(dados) {
+  return dados?.saldo_integrado_receita === false ? { ...camposExecucao,
+    receita_prevista_com_saldo: 'Total previsto publicado sem saldo anterior',
+    receita_cobrada_com_saldo: 'Total cobrado publicado sem saldo anterior',
+  } : camposExecucao
+}
+
 
 export function conferirProjetoExecucao(projeto, documento, hashPdf) {
   if (![4, 5, 6].includes(projeto?.versao_formato) || projeto?.modo !== 'execucao' || !/^[a-f0-9]{64}$/.test(projeto.pdf_sha256 ?? '') || projeto.pdf_sha256 !== hashPdf) {
@@ -26,6 +33,9 @@ export function conferirProjetoExecucao(projeto, documento, hashPdf) {
       !fonte(d.fonte_entidade) || !fonte(d.fonte_data) || !d.campos ||
       !Array.isArray(d.observacoes) || d.observacoes.length > 30 || d.observacoes.some((o) => !texto(o, 2500))) throw new Error('Metadados do resumo inválidos.')
   const revistos = {}
+  const integrado = d.saldo_integrado_receita ?? true
+  if (typeof integrado !== 'boolean' || (d.fonte_saldo_nao_integrado != null && !fonte(d.fonte_saldo_nao_integrado)) ||
+      (!integrado && !d.fonte_saldo_nao_integrado)) throw new Error('Falta uma fonte válida para o âmbito do saldo anterior.')
   for (const chave of Object.keys(camposExecucao)) {
     const c = d.campos[chave]
     if (!c || !(c.valor === null || texto(c.valor, 30)) || !fonte(c.fonte)) throw new Error(`Campo inválido: ${camposExecucao[chave]}.`)
@@ -33,7 +43,8 @@ export function conferirProjetoExecucao(projeto, documento, hashPdf) {
   }
   return { ficheiro: documento.ficheiro, paginas: resumo.paginas,
     dados: { entidade: d.entidade, fonte_entidade: d.fonte_entidade, data_referencia: d.data_referencia,
-      fonte_data: d.fonte_data, campos: revistos, observacoes: d.observacoes }, estado: 'Por rever' }
+      fonte_data: d.fonte_data, campos: revistos, observacoes: d.observacoes,
+      saldo_integrado_receita: integrado, fonte_saldo_nao_integrado: d.fonte_saldo_nao_integrado ?? null }, estado: 'Por rever' }
 }
 
 

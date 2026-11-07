@@ -10,7 +10,7 @@ import pymupdf
 from fastapi import HTTPException
 from pptx import Presentation
 
-from identificacao import identificar_documento
+from identificacao import identificar_documento, normalizar
 from leitura_pdf import CACHE, ler_documento
 from orcamento_automatico import analisar_orcamento, conferir_revisao
 from orcamento_automatico_ppt import construir_apresentacao
@@ -151,7 +151,9 @@ class TestOrcamentoAutomatico(unittest.TestCase):
 
     def test_quinta_do_conde_real_mantem_valores_comparacao_e_fontes(self):
         pasta=Path(__file__).resolve().parents[1]/'documentos-teste'
-        f=next((p for p in pasta.glob('*.pdf') if 'Inicial' in p.name),None)
+        # O corpus inclui agora vários Orçamentos Iniciais; selecionar a
+        # referência deste teste sem depender da ordem do sistema de ficheiros.
+        f=next((p for p in pasta.glob('*.pdf') if normalizar(p.stem)=='orc inicial'),None)
         if not f:self.skipTest('PDF privado indisponível')
         a=analisar_orcamento(ler_documento(f.read_bytes(),f.name))
         self.assertTrue(a['preparado'],a['pendencias'])

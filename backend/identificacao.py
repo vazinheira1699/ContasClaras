@@ -24,6 +24,20 @@ def fonte(pagina, excerto):
     return {'pagina': pagina, 'excerto': excerto}
 
 
+def avisos_nome_documento(nome, identificacao):
+    """O nome só produz avisos; nunca fornece o período financeiro."""
+    datas = [r['valor'] for r in identificacao['referencias'] if r['tipo'] == 'data_execucao']
+    if not nome or len(datas) != 1: return []
+    texto = normalizar(nome)
+    m = re.fullmatch(r'rf\s+(\d{4})\s+(\d{2})(\d{2})(\d{4})(?:\s*\(\d+\))?\.pdf', texto)
+    if not m: return []
+    try: data_nome = date(int(m[4]), int(m[3]), int(m[2])).isoformat()
+    except ValueError: data_nome = None
+    if data_nome != datas[0] or int(m[1]) != int(datas[0][:4]):
+        return [{'codigo': 'nome_periodo_divergente', 'mensagem': 'O nome do ficheiro contém uma referência temporal diferente ou inválida. Foi utilizado o período identificado no conteúdo: '+datas[0]+'. Confirme a data na fonte.'}]
+    return []
+
+
 def referencia_data(linhas):
     """Só cabeçalho de situação financeira, capa ou Data inicial/Final NCP26.
 
@@ -65,6 +79,25 @@ def agrupar(registos):
     return grupos
 
 
+def agrupar_resumos(registos, pontes):
+    """Admite apenas continuação narrativa da receita entre as duas tabelas.
+
+    As páginas de prosa comprovadas não entram na seleção financeira. Páginas
+    desconhecidas, outra tabela ou mudança de entidade/período cortam o grupo.
+    """
+    grupos = []
+    for r in registos:
+        anterior = grupos[-1][-1] if grupos else None
+        intervalo = list(range(anterior['pagina']+1, r['pagina'])) if anterior else []
+        ponte = (anterior and anterior['papel'] == 'receitas' and r['papel'] == 'despesas'
+                 and 1 <= len(intervalo) <= 2 and all(pontes.get(n) == r['ambito'] for n in intervalo))
+        if (not anterior or anterior['fim'] or anterior['ambito'] != r['ambito'] or
+                (r['pagina'] != anterior['pagina']+1 and not ponte)):
+            grupos.append([])
+        grupos[-1].append(r)
+    return grupos
+
+
 def candidato(registos, ano=None):
     return {'paginas': [r['pagina'] for r in registos], 'ano': ano,
             'data_referencia': registos[0].get('data'),
@@ -75,6 +108,7 @@ def identificar_documento(paginas):
     secoes = {s: [] for s in SECOES}
     entidades, referencias, sem_texto = [], [], []
     resumos, mapas = [], {'receitas': [], 'despesas': []}
+    pontes = {}
     anteriores = []
     pagina_anterior = None
     proposta_orcamental = False
@@ -157,9 +191,15 @@ def identificar_documento(paginas):
             resumos.append({**registo, 'papel': papel, 'fim': papel == 'saldo'})
             if papel in ('receitas', 'despesas') and codigos:
                 secoes['execucao_'+papel].append(candidato([registo]))
+        elif (entidade and data and len(normalizadas) > 2 and normalizadas[1].startswith('situacao financeira')
+              and normalizadas[2].startswith('no periodo em referencia, a execucao da receita')
+              and not any(x in t for x in ('codigo', 'rubrica', 'descricao montante', 'total das receitas', 'total das despesas', 'resultado da execucao', 'demonstracao de execucao'))
+              and not any(re.match(r'^\d{2,10}(?:\s|$)', l) and re.search(NUMERO, l) for l in linhas[2:])
+              and not codigos):
+            pontes[n] = registo['ambito']
         anteriores = linhas
         pagina_anterior = n
-    for g in agrupar(resumos):
+    for g in agrupar_resumos(resumos, pontes):
         if {r['papel'] for r in g} == {'receitas', 'despesas', 'saldo'}:
             secoes['execucao_resumo'].append(candidato(g))
     for tipo, registos in mapas.items():

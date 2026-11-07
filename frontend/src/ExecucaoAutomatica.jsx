@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import BotaoFonte from './BotaoFonte'
 import GraficoExecucao from './GraficoExecucao'
 import MapasExecucao from './MapasExecucao'
-import { camposExecucao } from './execucaoProjeto'
+import { rotulosExecucao } from './execucaoProjeto'
 import { aplicarRascunhoExecucaoAutomatica, conferirProjetoExecucaoAutomatica, edicaoExecucaoAutomatica, invalidarExecucaoAutomatica, pendenciasExecucaoAutomatica } from './execucaoAutomaticaProjeto'
 
 function guardar(conteudo, nome, tipo) {
@@ -109,8 +109,9 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
         <h3>{dados.entidade} — situação a {dataReferencia}</h3>
         <Fonte fonte={dados.fonte_entidade} titulo="Entidade da execução" /><Fonte fonte={dados.fonte_data} titulo="Data de referência" />
         <p className="aviso">Valores acumulados à data indicada. O saldo anterior fica separado da receita cobrada no período; os valores previstos não são tratados como um orçamento inicial.</p>
+        {dados.saldo_integrado_receita === false && <div className="aviso"><p>O saldo da gerência anterior está apresentado no quadro de resultado, mas ainda não está integrado nas receitas orçamentais. Os totais abaixo conservam os valores publicados, sem lhes somar o saldo anterior. O saldo de execução inclui esse valor transitado.</p><Fonte fonte={dados.fonte_saldo_nao_integrado} titulo="Rubrica do saldo anterior ainda não integrado" /></div>}
         <p>Os valores podem ser editados, utilizando vírgula decimal. As correções têm de estar sustentadas pelo PDF. Se necessário, corrija também a página e o excerto da fonte. Depois, valide novamente e confirme as rubricas e colunas no documento.</p>
-        <div className="totais-automaticos">{Object.entries(camposExecucao).map(([chave, titulo]) => <article key={chave}>
+        <div className="totais-automaticos">{Object.entries(rotulosExecucao(dados)).map(([chave, titulo]) => <article key={chave}>
           <label htmlFor={`exec-auto-${chave}`}>{titulo} (€)</label><input id={`exec-auto-${chave}`} className="valor-auto" inputMode="decimal" maxLength={30} disabled={bloqueado || !editavel} value={dados.campos[chave].valor ?? ''} onChange={(e) => editarCampo(chave, 'valor', e.target.value)} />
           <Fonte fonte={dados.campos[chave].fonte} titulo={titulo} ocupado={bloqueado} paginas={analise.resumo.paginas} editar={editavel ? (f) => editarCampo(chave, 'fonte', f) : undefined} />
         </article>)}</div>

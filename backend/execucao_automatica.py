@@ -18,7 +18,7 @@ from leitura_pdf import exigir_leitura
 from orcamento_automatico import conferir_revisao
 
 DINHEIRO = r'[+-]?(?:\d{1,3}(?:[ .]\d{3})+|\d+),\d{2}'
-PERCENTAGEM = r'\d+(?:,\d{1,3})?%'
+PERCENTAGEM = r'(?:\d{1,3}(?:[ .]\d{3})+|\d+)(?:,\d{1,3})?%'
 LINHA = re.compile(r'^(.+?)\s+('+DINHEIRO+r')\s+('+DINHEIRO+r')\s+('+DINHEIRO+r')\s+('+PERCENTAGEM+r')(?:\s+('+PERCENTAGEM+r'))?(.*)$')
 TOTAIS = {'total das receitas (-saldo)':'sem_saldo', 'total das receitas':'com_saldo', 'total das despesas':'despesa'}
 
@@ -113,7 +113,7 @@ def ler_tabela(pagina, tipo, converter, formatar):
         if codigo is None and total is None:raise ValueError('Rótulo de total não reconhecido.')
         if resto.strip() and (total not in ('com_saldo','despesa') or re.match(r'^[0-9+\-€%]',resto.strip())):raise ValueError('A linha financeira contém colunas ou conteúdo adicional não reconhecido.')
         if codigo != '1600000000' and parte is None:raise ValueError('Falta uma das colunas percentuais. Não foi presumido um valor zero.')
-        if codigo=='1600000000' and (tipo!='receitas' or normalizar(nome)!='saldo da gerencia anterior'):
+        if codigo=='1600000000' and (tipo!='receitas' or not re.fullmatch(r'saldo da gerencia anterior(?: na posse)?',normalizar(nome))):
             raise ValueError('A rubrica 16 não identifica inequivocamente o saldo anterior.')
         valores=[converter(v.removeprefix('+'),'Coluna do resumo') for v in (p,e,s)]
         if any(abs(v)>Decimal('999999999999.99') for v in valores) or min(valores[:2])<0:
@@ -122,7 +122,7 @@ def ler_tabela(pagina, tipo, converter, formatar):
         if valores[0]:
             casas=len(g[:-1].split(',')[1]) if ',' in g else 0
             calculado=(valores[1]/valores[0]*100).quantize(Decimal(1).scaleb(-casas),rounding=ROUND_HALF_UP)
-            if calculado!=Decimal(g[:-1].replace(',','.')):raise ValueError(f'O grau de execução da linha «{nome}» não coincide com as colunas.')
+            if calculado!=Decimal(g[:-1].replace(' ','').replace('.','').replace(',','.')):raise ValueError(f'O grau de execução da linha «{nome}» não coincide com as colunas.')
         # Não incluir prosa após o total na evidência da linha.
         if resto.strip():excerto=excerto[:len(excerto)-len(resto)].rstrip()
         resultado.append({'codigo':codigo,'designacao':nome,'previsto':formatar(valores[0]),'executado':formatar(valores[1]),'fonte':fonte(pagina['pagina'],excerto),'total':total})
@@ -165,14 +165,33 @@ def analisar_execucao(documento, converter, formatar, validar_resumo):
             m=ms[0];v=converter(m[1].removeprefix('+'),'Resultado da execução')
             if abs(v)>Decimal('999999999999.99'):raise ValueError('Resultado da execução fora do limite suportado.')
             saldo.append({'valor':formatar(v),'fonte':fonte(pg['pagina'],m[0])})
-        if [v['valor'] for v in saldo[:3]]!=[s['previsto'],r['executado'],d['executado']]:
+        integrado = True
+        if saldo[0]['valor'] != s['previsto']:
+            # Alguns relatórios anteriores à integração do saldo publicam a
+            # rubrica 16 a zero e mantêm os totais sem esse saldo. O montante
+            # transitado só consta do resultado: preservar ambas as fontes e
+            # nunca fabricar um total inclusivo que o documento não apresenta.
+            integrado = not (
+                converter(s['previsto'], 'Saldo na receita') == 0
+                and converter(s['executado'], 'Saldo nas cobranças') == 0
+                and converter(saldo[0]['valor'], 'Saldo no resultado') > 0
+                and r['previsto'] == rt['previsto']
+                and r['executado'] == rt['executado']
+            )
+        if [v['valor'] for v in saldo[1:3]] != [r['executado'], d['executado']] or (integrado and saldo[0]['valor'] != s['previsto']):
             raise ValueError('Saldo anterior, receita ou despesa do quadro de resultado diferem das tabelas do resumo.')
         campos={}
         for chave,linha,coluna in [('receita_prevista',r,'previsto'),('receita_cobrada',r,'executado'),('saldo_anterior',s,'previsto'),
                 ('receita_prevista_com_saldo',rt,'previsto'),('receita_cobrada_com_saldo',rt,'executado'),('dotacoes_despesa',d,'previsto'),('despesa_paga',d,'executado')]:
             campos[chave]={'valor':linha[coluna],'fonte':linha['fonte']}
         campos['saldo_execucao']=saldo[3]
-        resumo=PedidoExecucao(ficheiro=documento['ficheiro'],paginas=ps,dados={**h,'campos':campos,'observacoes':['Preparação automática de tabelas reconhecidas. Valores acumulados à data de referência; saldo anterior separado da receita do período.']})
+        observacoes = ['Preparação automática de tabelas reconhecidas. Valores acumulados à data de referência; saldo anterior separado da receita do período.']
+        if not integrado:
+            campos['saldo_anterior'] = saldo[0]
+            observacoes.append('O saldo anterior consta do quadro de resultado e ainda não está integrado nos totais publicados de receitas. Os totais previsto e cobrado foram preservados sem adicionar esse saldo.')
+        resumo=PedidoExecucao(ficheiro=documento['ficheiro'],paginas=ps,dados={**h,'campos':campos,
+            'saldo_integrado_receita': integrado, 'fonte_saldo_nao_integrado': s['fonte'] if not integrado else None,
+            'observacoes':observacoes})
         conferir_fontes(resumo.dados,{n:documento['paginas'][n-1]['texto'] for n in ps})
         validacao=validar_resumo(resumo)
         if not validacao['coincide']:pendencias.append('Os totais ou o saldo de execução não coincidem. Confirme as fontes no percurso manual.')
@@ -191,7 +210,8 @@ def analisar_execucao(documento, converter, formatar, validar_resumo):
                 mapas={}
                 for tipo in ('receitas','despesas'):
                     ns=selecao(documento,'execucao_mapa_'+tipo,12)
-                    mapas[tipo]=ler_mapa_ncp26({n:documento['paginas'][n-1]['texto'] for n in ns},tipo,h['entidade'],resumo.dados.data_referencia)
+                    mapas[tipo]=ler_mapa_ncp26({n:documento['paginas'][n-1]['texto'] for n in ns},tipo,h['entidade'],resumo.dados.data_referencia,
+                        exigir_saldo=resumo.dados.saldo_integrado_receita)
                 m=MapasExecucao(pdf_sha256=documento['pdf_sha256'],assinatura_resumo=assinatura_resumo(resumo),**mapas)
                 v=comparar_mapas(resumo,m,converter,formatar,documento['pdf_sha256'])
                 conferencia={'mapas':m.model_dump(mode='json'),'resultado':v}

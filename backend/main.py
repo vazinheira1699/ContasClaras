@@ -8,8 +8,10 @@ from pdf_visualizacao import criar_rota_visualizacao
 from pdf_ocr import criar_rotas_ocr
 from leitura_pdf import criar_rota_leitura, ler_documento, exigir_leitura
 from starlette.concurrency import run_in_threadpool
+from balanco_excel import criar_rotas_balanco_excel
 
 app = FastAPI(title="ContasClaras")
+criar_rotas_balanco_excel(app)
 criar_rota_visualizacao(app)
 criar_rotas_ocr(app)
 criar_rota_leitura(app)

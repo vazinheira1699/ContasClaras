@@ -13,7 +13,7 @@ export default function MapasExecucao({ conferencia, solicitado, paginas, ocupad
   return <section className="mapas-execucao">
     <h3>Conferência com os mapas detalhados</h3>
     <p>{somenteLeitura ? 'Os mapas reconhecidos foram selecionados e conferidos automaticamente com o resumo. Reveja os períodos, colunas, bases das taxas e páginas de origem.' : 'Compare o resumo com os totais publicados nos mapas NCP26 de receitas e despesas. Para Sousel: páginas físicas 10–13 e 15–19. Noutros documentos, confirme e ajuste a seleção.'}</p>
-    <p>Esta leitura usa as colunas identificadas no PDF, sem uma nova chamada à IA. Abrange os totais e o saldo anterior; não audita todas as sub-rubricas. Outros formatos de tabela e páginas sem texto exigem revisão manual.</p>
+    <p>A conferência compara os totais publicados nas colunas reconhecidas. O tratamento do saldo anterior e os limites da comparação são indicados abaixo; não são auditadas todas as sub-rubricas. Outros formatos de tabela exigem revisão manual.</p>
     {!somenteLeitura && <><div className="campos-totais">
       {['receitas', 'despesas'].map((tipo) => <label key={tipo}>Páginas do mapa de {tipo}
         <input disabled={ocupado} value={paginas[tipo]} onChange={(e) => alterarPaginas(tipo, e.target.value)} />
@@ -54,6 +54,7 @@ export default function MapasExecucao({ conferencia, solicitado, paginas, ocupad
           <h4>{v.nome}</h4><p>{v.formula}</p>
           {v.fontes_mapa.map((f, i) => <Fonte key={i} fonte={f} titulo="Linha do mapa" />)}
           {v.fonte_resumo && <Fonte fonte={v.fonte_resumo} titulo="Campo do resumo" />}
+          {v.fonte_saldo_anterior && <Fonte fonte={v.fonte_saldo_anterior} titulo="Saldo anterior no quadro de resultado" />}
         </div>)}
         {['receitas', 'despesas'].map((tipo) => <div key={tipo}>
           <h4>Cabeçalhos do mapa de {tipo}</h4>

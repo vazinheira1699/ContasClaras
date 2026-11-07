@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from fastapi import File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, ValidationError
 
-from execucao import Fonte, PedidoExecucao, ROTULOS, normalizar, conferir_fontes
+from execucao import Fonte, PedidoExecucao, normalizar, conferir_fontes, rotulos_execucao
 
 NumeroMapa = Annotated[str, Field(max_length=30)]
 RECEITA_HEADER = '''Previsões Receitas por cobrar de Receitas Liquidações Receitas Reembolsos e Restituições Receitas cobradas líquidas Receitas por cobrar Grau de Execução Orçamental Rubrica Descrição Corrigidas períodos anteriores liquidadas anuladas cobradas brutas Emitidos Pagos Períodos anteriores Período corrente Total no final do período Períodos Anteriores Período Corrente'''
@@ -70,7 +70,7 @@ def _ler_linha(linhas, indice):
     return valores
 
 
-def ler_mapa_ncp26(textos, tipo, entidade, data_esperada):
+def ler_mapa_ncp26(textos, tipo, entidade, data_esperada, exigir_saldo=True):
     header = RECEITA_HEADER if tipo == 'receitas' else DESPESA_HEADER
     nome = 'Receita' if tipo == 'receitas' else 'Despesa'
     totais, saldos, cabecalhos, datas_iniciais = [], [], [], []
@@ -116,7 +116,10 @@ def ler_mapa_ncp26(textos, tipo, entidade, data_esperada):
             if linha == '1600000000' and normalizar(linhas[indice]).casefold() != 'saldo da gerência anterior':
                 raise HTTPException(422, f'A designação da rubrica 16 não identifica o saldo anterior na página {pagina}.')
             valores = _ler_linha(linhas, indice)
-            if valores is None: continue  # O "Total" do cabeçalho não é uma linha financeira.
+            if valores is None:
+                if linha == '1600000000':
+                    raise HTTPException(422, f'A rubrica 16 da página {pagina} não apresenta as 13 colunas completas. Não foi tratada como ausente ou zero.')
+                continue  # O "Total" do cabeçalho não é uma linha financeira.
             fim_linha = indice+14
             excerto = '\n'.join(linhas[i:fim_linha])
             registro = LinhaMapa(colunas=valores, fonte=Fonte(pagina=pagina, excerto=excerto))
@@ -125,13 +128,15 @@ def ler_mapa_ncp26(textos, tipo, entidade, data_esperada):
         raise HTTPException(422, 'As páginas do mesmo mapa não indicam a mesma data inicial.')
     if len(totais) != 1:
         raise HTTPException(422, f'O mapa de {tipo} deve ter um único Total com as 13 colunas. Inclua a página final do mapa e evite juntar mapas diferentes.')
-    if tipo == 'receitas' and len(saldos) != 1:
+    if tipo == 'receitas' and (len(saldos) > 1 or (exigir_saldo and len(saldos) != 1)):
         raise HTTPException(422, 'Falta uma linha inequívoca de saldo anterior no mapa de receitas. A ausência não foi tratada como zero.')
     return MapaNCP26(tipo=tipo, entidade=entidade, data_referencia=data_esperada, data_inicial=datas_iniciais[0],
                     paginas=list(textos), cabecalhos=cabecalhos, total=totais[0], saldo_anterior=saldos[0] if saldos else None)
 
 
 def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None):
+    integrado = resumo.dados.saldo_integrado_receita
+    rotulos = rotulos_execucao(resumo.dados)
     if mapas.assinatura_resumo != assinatura_resumo(resumo):
         raise HTTPException(400, 'O resumo foi alterado depois da conferência. Volte a conferir os mapas detalhados.')
     if pdf_sha256 is not None and mapas.pdf_sha256 != pdf_sha256:
@@ -158,38 +163,57 @@ def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None):
         textos = {f.pagina: f.excerto for f in mapa.cabecalhos}
         for linha in [mapa.total] + ([mapa.saldo_anterior] if mapa.saldo_anterior else []):
             textos[linha.fonte.pagina] += '\n' + linha.fonte.excerto
-        revisto = ler_mapa_ncp26(textos, tipo, mapa.entidade, mapa.data_referencia)
-        if revisto.data_inicial != mapa.data_inicial or revisto.total.colunas != mapa.total.colunas or (tipo == 'receitas' and revisto.saldo_anterior.colunas != mapa.saldo_anterior.colunas):
+        revisto = ler_mapa_ncp26(textos, tipo, mapa.entidade, mapa.data_referencia, exigir_saldo=integrado)
+        saldo_revisto = revisto.saldo_anterior.colunas if revisto.saldo_anterior else None
+        saldo_guardado = mapa.saldo_anterior.colunas if mapa.saldo_anterior else None
+        if revisto.data_inicial != mapa.data_inicial or revisto.total.colunas != mapa.total.colunas or (tipo == 'receitas' and saldo_revisto != saldo_guardado):
             raise HTTPException(400, 'As colunas ou o período guardados diferem das fontes do mapa.')
     r = [converter(v, 'Coluna do mapa de receitas') for v in mapas.receitas.total.colunas]
     d = [converter(v, 'Coluna do mapa de despesas') for v in mapas.despesas.total.colunas]
     saldo = mapas.receitas.saldo_anterior
-    if saldo is None: raise HTTPException(400, 'Falta a linha de saldo anterior do mapa de receitas.')
-    s = [converter(v, 'Saldo anterior no mapa') for v in saldo.colunas]
+    if integrado and saldo is None: raise HTTPException(400, 'Falta a linha de saldo anterior do mapa de receitas.')
+    s = [converter(v, 'Saldo anterior no mapa') for v in saldo.colunas] if saldo else None
+    if not integrado and s is not None and any(s[:11]):
+        raise HTTPException(400, 'O mapa apresenta saldo anterior não nulo, mas o resumo declara que ainda não está integrado. Reveja o âmbito; a rubrica não foi omitida.')
     verificacoes = []
     def conferir(nome, valor, esperado, fontes, fonte_resumo=None, formula=None):
         verificacoes.append({'nome': nome, 'mapa': formatar(valor), 'resumo': formatar(esperado),
             'diferenca': formatar(valor-esperado), 'coincide': valor == esperado,
             'fontes_mapa': [f.model_dump() for f in fontes],
             'fonte_resumo': fonte_resumo.model_dump() if fonte_resumo else None, 'formula': formula})
-    rt, dt, st = mapas.receitas.total.fonte, mapas.despesas.total.fonte, saldo.fonte
-    for chave, valor, fontes, formula in [
-        ('receita_prevista', r[0]-s[0], [rt, st], 'Previsões corrigidas totais − previsão de saldo anterior'),
-        ('receita_cobrada', r[9]-s[9], [rt, st], 'Receitas cobradas líquidas totais − saldo anterior apresentado nas cobranças'),
-        ('saldo_anterior', s[0], [st], 'Saldo anterior — coluna Previsões corrigidas'),
+    rt, dt = mapas.receitas.total.fonte, mapas.despesas.total.fonte
+    saldo_resultado = resumo.dados.campos.get('saldo_anterior')
+    if saldo_resultado is None or saldo_resultado.valor is None or saldo_resultado.fonte is None:
+        raise HTTPException(400, 'Falta rever no resumo: Saldo da gerência anterior.')
+    transitado = converter(saldo_resultado.valor, 'Saldo anterior no resultado')
+    verificacoes_receitas = [
+        ('receita_prevista', r[0], [rt], 'Total — coluna Previsões corrigidas; saldo anterior ainda não integrado'),
+        ('receita_cobrada', r[9], [rt], 'Total — coluna Receitas cobradas líquidas / Total; saldo anterior ainda não integrado'),
+    ]
+    if integrado:
+        st = saldo.fonte
+        verificacoes_receitas = [
+            ('receita_prevista', r[0]-s[0], [rt, st], 'Previsões corrigidas totais − previsão de saldo anterior'),
+            ('receita_cobrada', r[9]-s[9], [rt, st], 'Receitas cobradas líquidas totais − saldo anterior apresentado nas cobranças'),
+            ('saldo_anterior', s[0], [st], 'Saldo anterior — coluna Previsões corrigidas'),
+        ]
+    for chave, valor, fontes, formula in verificacoes_receitas + [
         ('receita_prevista_com_saldo', r[0], [rt], 'Total — coluna Previsões corrigidas'),
         ('receita_cobrada_com_saldo', r[9], [rt], 'Total — coluna Receitas cobradas líquidas / Total'),
         ('dotacoes_despesa', d[1], [dt], 'Total — coluna Dotações corrigidas'),
         ('despesa_paga', d[8], [dt], 'Total — coluna Despesas pagas líquidas / Total'),
-        ('saldo_execucao', r[9]-d[8], [rt, dt], 'Receitas cobradas líquidas totais − despesas pagas líquidas totais'),
+        ('saldo_execucao', r[9]-d[8] if integrado else transitado+r[9]-d[8], [rt, dt],
+            'Receitas cobradas líquidas totais − despesas pagas líquidas totais' if integrado else 'Saldo anterior do quadro de resultado + receitas cobradas líquidas totais − despesas pagas líquidas totais'),
     ]:
         campo = resumo.dados.campos.get(chave)
         if campo is None or campo.valor is None or campo.fonte is None:
-            raise HTTPException(400, f'Falta rever no resumo: {ROTULOS[chave]}.')
-        conferir(ROTULOS[chave], valor, converter(campo.valor, chave), fontes, campo.fonte, formula)
-    campo = resumo.dados.campos['saldo_anterior']
-    conferir('Saldo anterior apresentado nas cobranças', s[9], converter(campo.valor, 'Saldo anterior'), [st], campo.fonte,
-             'Saldo anterior — coluna Receitas cobradas líquidas / Total')
+            raise HTTPException(400, f'Falta rever no resumo: {rotulos[chave]}.')
+        conferir(rotulos[chave], valor, converter(campo.valor, chave), fontes, campo.fonte, formula)
+        if chave == 'saldo_execucao' and not integrado:
+            verificacoes[-1]['fonte_saldo_anterior'] = saldo_resultado.fonte.model_dump()
+    if integrado:
+        conferir('Saldo anterior apresentado nas cobranças', s[9], transitado, [st], saldo_resultado.fonte,
+                 'Saldo anterior — coluna Receitas cobradas líquidas / Total')
     internos = []
     for nome, anteriores, corrente, publicado, fonte in [
         ('Receita líquida', r[7], r[8], r[9], rt),
@@ -200,7 +224,7 @@ def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None):
                          'coincide': anteriores+corrente == publicado, 'fonte': fonte.model_dump()})
     taxas = []
     for nome, publicado, corrente, total, base, fonte in [
-        ('Receita incluindo saldo anterior', r[12], r[8], r[9], r[0], rt),
+        ('Receita incluindo saldo anterior' if integrado else 'Receita publicada sem saldo anterior integrado', r[12], r[8], r[9], r[0], rt),
         ('Despesa paga face às dotações corrigidas', d[12], d[7], d[8], d[1], dt),
     ]:
         taxa_corrente = None if base == 0 else formatar(corrente/base*100)
@@ -212,6 +236,8 @@ def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None):
             'confere_total': taxa_total == formatar(publicado) if taxa_total is not None else None,
             'fonte': fonte.model_dump()})
     observacoes = ['Conferência dos totais publicados em mapas NCP26. A coincidência dos montantes não substitui a revisão das colunas no PDF nem a auditoria das sub-rubricas.']
+    if not integrado:
+        observacoes.append(f'O saldo anterior é obtido do quadro de resultado, na página {saldo_resultado.fonte.pagina}, e ainda não está integrado nos totais de receita. Não foi inventada uma rubrica 16 nem um total inclusivo no mapa; o saldo anterior não foi conferido com o mapa de receitas.')
     if mapas.receitas.data_inicial is None or mapas.despesas.data_inicial is None:
         observacoes.append('A data inicial não está preenchida em pelo menos um mapa. Foi confirmada a data final indicada no documento, sem inventar uma data de início.')
     for t in taxas:
@@ -220,6 +246,7 @@ def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None):
         elif t['confere_corrente'] is False and t['confere_total'] is False:
             observacoes.append(f"{t['nome']}: a taxa publicada não foi reproduzida com estas duas bases. Reveja o cabeçalho e eventuais ajustamentos do mapa.")
     return {'coincide': all(v['coincide'] for v in verificacoes+internos), 'verificacoes': verificacoes,
+            'saldo_anterior_conferido_no_mapa': integrado,
             'internos': internos, 'taxas': taxas, 'observacoes': observacoes}
 
 
@@ -244,7 +271,8 @@ def criar_rota_mapas(app, ler_pdf, converter, formatar):
             numeros = _paginas(selecao, documento['total_paginas'])
             exigir_leitura(documento, numeros)
             textos = {n: documento['paginas'][n-1]['texto'] for n in numeros}
-            grupos[tipo] = ler_mapa_ncp26(textos, tipo, pedido.dados.entidade, pedido.dados.data_referencia)
+            grupos[tipo] = ler_mapa_ncp26(textos, tipo, pedido.dados.entidade, pedido.dados.data_referencia,
+                exigir_saldo=pedido.dados.saldo_integrado_receita)
         if grupos['receitas'].data_inicial and grupos['despesas'].data_inicial and grupos['receitas'].data_inicial != grupos['despesas'].data_inicial:
             raise HTTPException(422, 'Receitas e despesas têm datas iniciais diferentes. Confirme a comparabilidade dos mapas.')
         mapas = MapasExecucao(pdf_sha256=hashlib.sha256(conteudo).hexdigest(), assinatura_resumo=assinatura_resumo(pedido), **grupos)

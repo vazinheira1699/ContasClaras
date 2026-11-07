@@ -12,6 +12,8 @@ import { prepararPdf } from './leituraPdf'
 import OrcamentoAutomatico from './OrcamentoAutomatico'
 import ExecucaoAutomatica from './ExecucaoAutomatica'
 import CabecalhoProjeto, { IconeProjeto } from './CabecalhoProjeto'
+import BalancoExcel from './BalancoExcel'
+import { conferirConteudoDocumento, formatoDocumento, prepararBalancoExcel } from './documentoEntrada'
 
 
 function GraficoOrcamento({ totais }) {
@@ -181,6 +183,7 @@ function App() {
   const [categorias, setCategorias] = useState({ receitas: null, despesas: null })
   const [ficheiro, setFicheiro] = useState(null)
   const [documento, setDocumento] = useState(null)
+  const [balancoExcel, setBalancoExcel] = useState(null)
   const [pagina, setPagina] = useState(1)
   const [analise, setAnalise] = useState(null)
   const [erro, setErro] = useState('')
@@ -251,6 +254,9 @@ function App() {
     evento?.preventDefault()
     const pdf = selecionado ?? ficheiro
     if (!pdf || ocupado) return
+    let formato
+    try { formato = formatoDocumento(pdf) }
+    catch (e) { setErro(e.message); return }
     const controlo = new AbortController()
     controloLeitura.current = controlo
     setProgressoLeitura(null)
@@ -263,6 +269,7 @@ function App() {
     setPreparacao(null)
     setConfigPreparacao({ ano: '', totais: '5', receitas: '8', despesas: '15' })
     setDocumento(null)
+    setBalancoExcel(null)
     setFonteVisualizacao(null)
     setCategorias({ receitas: null, despesas: null })
     setAnalise(null)
@@ -270,9 +277,16 @@ function App() {
     setValidacao(null)
 
     try {
+      await conferirConteudoDocumento(pdf, formato)
       const bytes = await pdf.arrayBuffer()
       const hash = await crypto.subtle.digest('SHA-256', bytes)
       const identificador = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')
+      if (formato === 'xlsx') {
+        const dados = await prepararBalancoExcel(pdf, identificador, null, controlo.signal)
+        if (controlo.signal.aborted) return
+        setHashPdf(identificador); setBalancoExcel(dados)
+        return
+      }
       const dados = await prepararPdf(pdf, setProgressoLeitura, controlo.signal)
       if (controlo.signal.aborted) return
       if (dados.pdf_sha256 !== identificador) throw new Error('A leitura recebida não corresponde ao PDF selecionado. Volte a carregar o documento.')
@@ -711,12 +725,13 @@ function App() {
     (item) => item.pagina === pagina
   )
   const paginaLegivel = Boolean(paginaAtual?.texto.trim()) && paginaAtual?.metodo_leitura !== 'falha'
+  const documentoInterface = documento ?? balancoExcel
 
   return (
     <PdfFonteContext.Provider value={{ abrir: setFonteVisualizacao, total: documento?.total_paginas ?? 0, ocupado: Boolean(ocupado) }}>
     <a className="saltar-conteudo" href="#carregar-documento">Saltar para carregar documento</a>
     <main>
-      <CabecalhoProjeto documento={documento} ocupado={ocupado} modo={modo} />
+      <CabecalhoProjeto documento={documentoInterface} ocupado={ocupado} modo={balancoExcel ? 'balanco' : modo} />
 
       <form id="carregar-documento" className={`carregamento-projeto ${aArrastar ? 'a-arrastar' : ''}`} onSubmit={lerPDF}
         onDragOver={(e) => { e.preventDefault(); if (!ocupado) setAArrastar(true) }}
@@ -725,37 +740,38 @@ function App() {
           e.preventDefault(); setAArrastar(false)
           if (ocupado) return
           const ficheiros = Array.from(e.dataTransfer.files)
-          if (ficheiros.length !== 1 || !ficheiros[0].name.toLowerCase().endsWith('.pdf')) { setErro('Selecione um único documento PDF.'); return }
+          if (ficheiros.length !== 1) { setErro('Selecione um único documento PDF ou Excel .xlsx.'); return }
+          try { formatoDocumento(ficheiros[0]) } catch (erro) { setErro(erro.message); return }
           if (inputPdf.current) inputPdf.current.files = e.dataTransfer.files
           lerPDF(null, ficheiros[0])
         }}>
-        <div className="cabecalho-carregamento"><span className="icone-carregamento"><IconeProjeto nome="carregar" /></span><div><p className="sobretitulo">01 / DOCUMENTO DE ORIGEM</p><h2>{documento ? 'Continuar com outro documento' : 'O ponto de partida é o PDF.'}</h2><p>Arraste um PDF para esta área ou selecione um ficheiro. A leitura começa automaticamente.</p></div></div>
-        <label htmlFor="pdf">Selecione o documento PDF</label>
+        <div className="cabecalho-carregamento"><span className="icone-carregamento"><IconeProjeto nome="carregar" /></span><div><p className="sobretitulo">01 / DOCUMENTO DE ORIGEM</p><h2>{documentoInterface ? 'Continuar com outro documento' : 'O ponto de partida é o documento.'}</h2><p>Arraste um PDF ou Excel .xlsx para esta área ou selecione um ficheiro. A aplicação identifica o percurso de leitura.</p></div></div>
+        <label htmlFor="pdf">Selecione o documento (PDF ou Excel .xlsx)</label>
 
         <input
           id="pdf"
           ref={inputPdf}
           type="file"
-          accept=".pdf"
+          accept=".pdf,.xlsx"
           aria-describedby="nota-carregamento"
           disabled={Boolean(ocupado)}
           onChange={(evento) => { const pdf = evento.target.files?.[0]; if (pdf) lerPDF(null, pdf) }}
         />
 
-        <div className="rodape-carregamento"><p id="nota-carregamento"><IconeProjeto nome="verificar" />Texto ou digitalização: a aplicação escolhe a forma de leitura.</p><button
+        <div className="rodape-carregamento"><p id="nota-carregamento"><IconeProjeto nome="verificar" />PDF até 60 MB · Excel até 10 MB · Leitura local e automática.</p><button
           type="submit"
           disabled={!ficheiro || Boolean(ocupado)}
         >
-          {ocupado === 'leitura' ? 'A preparar documento…' : documento ? 'Ler novamente' : 'Ler PDF'}
+          {ocupado === 'leitura' ? 'A preparar documento…' : documentoInterface ? 'Ler novamente' : 'Ler documento'}
         </button></div>
       </form>
       {ocupado && <div className="atividade-projeto" role="status"><span aria-hidden="true" />{ocupado === 'leitura' ? 'A preparar o documento…' : ocupado.includes('powerpoint') ? 'A conferir os dados e a gerar a apresentação…' : 'Operação em curso. Aguarde a conclusão antes de continuar.'}</div>}
-      {ocupado === 'leitura' && <section className="progresso-projeto" aria-label="Preparação do PDF" aria-busy="true">
+      {ocupado === 'leitura' && <section className="progresso-projeto" aria-label="Preparação do documento" aria-busy="true">
         <p role="status">{progressoLeitura
           ? progressoLeitura.fase === 'reconhecimento'
             ? `A reconhecer conteúdo visual — ${progressoLeitura.concluidas_ocr} de ${progressoLeitura.total_ocr} páginas necessárias concluídas. Página em processamento: ${progressoLeitura.pagina}.`
             : `A examinar o documento — página ${progressoLeitura.pagina} de ${progressoLeitura.total}.`
-          : 'A abrir o PDF e a identificar a forma de leitura…'}</p>
+          : 'A abrir o documento e a identificar a forma de leitura…'}</p>
         {progressoLeitura && <progress aria-label="Progresso da leitura"
           max={progressoLeitura.fase === 'reconhecimento' ? progressoLeitura.total_ocr : progressoLeitura.total}
           value={progressoLeitura.fase === 'reconhecimento' ? progressoLeitura.concluidas_ocr : progressoLeitura.pagina - 1} />}
@@ -843,6 +859,8 @@ function App() {
           {erro}
         </p>
       )}
+
+      {balancoExcel && <BalancoExcel key={hashPdf} inicial={balancoExcel} ficheiro={ficheiro} hash={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />}
 
       {documento && modo === 'execucao' && <ExecucaoAutomatica key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />}
       {documento && <div hidden={modo !== 'execucao'}><details className="percurso-manual"><summary>Extração e revisão manual da execução e projetos anteriores</summary>

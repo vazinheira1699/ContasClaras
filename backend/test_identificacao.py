@@ -3,7 +3,7 @@ import asyncio
 import unittest
 from pathlib import Path
 
-from identificacao import identificar_documento
+from identificacao import identificar_documento, normalizar, avisos_nome_documento
 from test_execucao import post
 
 PASTA = Path(__file__).resolve().parents[1] / 'documentos-teste'
@@ -27,6 +27,24 @@ def mapa(tipo, final=False, data='31/08/2026', entidade='Freguesia de Sousel', c
 
 
 class TestIdentificacao(unittest.TestCase):
+    def test_nome_nao_substitui_data_documental_e_divergencia_e_sinalizada(self):
+        idoc={'referencias':[{'tipo':'data_execucao','valor':'2024-09-30'}]}
+        self.assertEqual(avisos_nome_documento('RF 2024 30092024.pdf',idoc),[])
+        self.assertEqual(avisos_nome_documento('Documento.pdf',idoc),[])
+        self.assertEqual(avisos_nome_documento('RF 2026 30092024.pdf',idoc)[0]['codigo'],'nome_periodo_divergente')
+        self.assertEqual(idoc['referencias'][0]['valor'],'2024-09-30')
+        self.assertTrue(avisos_nome_documento('RF 2024 31022024.pdf',idoc))
+
+    def test_continuacao_narrativa_so_entre_receita_e_despesa_do_mesmo_ambito(self):
+        prosa = 'Freguesia de Sousel\nSituação Financeira – 31 de agosto de 2026\nNo período em referência, a execução da receita atingiu 20%.\nNo que se refere às receitas correntes, confira o detalhe.'
+        paginas = [pagina(7,resumo('receitas')),pagina(8,prosa),pagina(9,resumo('despesas')),pagina(10,resumo('saldo'))]
+        self.assertEqual(identificar_documento(paginas)['secoes']['execucao_resumo'][0]['paginas'],[7,9,10])
+        for texto in [prosa.replace('Sousel','Outra'),prosa.replace('31 de agosto','30 de setembro'),
+                      prosa+'\nCódigo\n0100000000',prosa+'\nRubrica Montante\n01 Impostos 100,00',
+                      prosa+'\n01 Impostos 100,00',prosa.replace('No período em referência','Conteúdo desconhecido')]:
+            ps=[{**p} for p in paginas];ps[1]['texto']=texto
+            self.assertEqual(identificar_documento(ps)['secoes']['execucao_resumo'],[])
+
     def test_proposta_municipal_nao_usa_datas_assinaturas_nem_legal(self):
         capa = 'APROVAÇÕES\nCâmara Municipal\nAssembleia Municipal\nANO FINANCEIRO 2027\nPROPOSTA\nORÇAMENTAL PARA\nO ANO 2027\nCâmara Municipal de Outro Município\nData: 2026.12.18'
         r = identificar_documento([pagina(1, capa)])
@@ -94,7 +112,7 @@ class TestIdentificacao(unittest.TestCase):
     def test_dois_pdfs_reais_e_contrato_ler_pdf(self):
         encontrados = 0
         for caminho in PASTA.glob('*.pdf'):
-            if not (caminho.name.startswith('RF 31-08-2026') or 'Inicial' in caminho.name): continue
+            if not (caminho.name.startswith('RF 31-08-2026') or normalizar(caminho.stem) == 'orc inicial'): continue
             encontrados += 1
             resposta = asyncio.run(post('/ler-pdf', files={'ficheiro': (caminho.name, caminho.read_bytes(), 'application/pdf')}))
             self.assertEqual(resposta.status_code, 200)

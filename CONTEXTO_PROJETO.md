@@ -1,6 +1,83 @@
 # ContasClaras — contexto para continuar no Codex
 
-Atualizado em 5 de novembro de 2026.
+Atualizado em 6 de novembro de 2026.
+
+## Novos documentos e seleção automática do leitor — 6 de novembro
+
+O ContasClaras passa a escolher o percurso de leitura para PDF ou XLSX e alarga
+as variantes financeiras reconhecidas. Trabalho na branch
+`feat/documentos-variantes-automaticas`, iniciada em
+`chore/limpeza-e-interface` (`a60d9f7`), preservando `main` e as alterações visuais
+anteriores. O alargamento é feito nas regras e nos testes; não treina nem substitui
+o modelo local `qwen3:14b`.
+
+**Corpus PDF.** Foram reconhecidos e preparados os 14 novos PDFs: três Orçamentos
+Iniciais de Samora Correia, de 2024, 2025 e 2026, e 11 relatórios de execução de
+2024–2026. Os orçamentos mantêm capítulos, somas, fontes e comparações anuais
+publicadas. O leitor também aceita a apresentação OCR inline das mesmas colunas,
+recusando colunas adicionais, códigos ilegíveis e somas/percentagens divergentes.
+
+Os relatórios de execução passam a aceitar percentagens com separadores de
+milhares e a designação «Saldo da Gerência Anterior na posse». Quando o relatório
+de março publica a rubrica 16 a zero e mantém o saldo transitado apenas no quadro
+de resultado, os totais de receita são preservados sem lhes adicionar esse saldo.
+Esse âmbito exige a prova literal das três colunas nulas da rubrica 16, os totais
+publicados coerentes e a fonte separada do saldo no resultado. Não se confunde
+ausência com zero nem se fabrica um total inclusivo. Os rótulos, taxas, equações,
+mapas, interface e notas do PowerPoint apresentam o âmbito correto.
+
+A identificação admite uma ou duas páginas estritamente narrativas entre as
+tabelas de receita e despesa da mesma entidade e período, sem as incluir na
+seleção financeira. Páginas desconhecidas, tabelas adicionais ou mudanças de
+âmbito interrompem essa associação. Uma divergência entre a data no nome do
+ficheiro e a data financeira do conteúdo gera um aviso; prevalece o conteúdo.
+
+**Balanço XLSX.** `balanco_excel.py` reconhece o modelo das duas partes do balanço
+e relaciona as entidades pelo NIF. O livro de teste contém 308 entidades e o ano
+financeiro de 2025; a data de extração em 2026 não é usada como período financeiro.
+O utilizador pesquisa e seleciona a autarquia. São apresentados oito campos de
+síntese, nove conferências contabilísticas e fontes com folha/célula, código,
+designação, valor e precisão original. Não se presume uma moeda quando o livro
+não a identifica. Valores ausentes ou dependentes de fórmulas ficam por resolver.
+
+A leitura é local e limitada a XLSX reconhecidos; não executa fórmulas, macros,
+consultas ou código externo e recusa funcionalidades ativas não suportadas.
+Verifica tamanho, estrutura do arquivo e limites de folhas/XML/células. A entrada
+da aplicação valida extensão, tamanho e assinatura antes de selecionar o leitor.
+Não se aplica o percurso orçamental a um balanço patrimonial.
+
+POST `/preparar-balanco-excel` lê o livro e prepara a entidade selecionada;
+POST `/gerar-balanco-excel` relê o original e exige assinatura atual, conferências
+coincidentes e confirmação humana. O PowerPoint do balanço tem cinco diapositivos
+e três tabelas editáveis. JSON versão 10 associa ficheiro e entidade; reabrir
+repete a leitura e retira provas e confirmações guardadas. Mudar de entidade
+também invalida a confirmação. Os formatos anteriores dos dois percursos PDF
+continuam disponíveis.
+
+**Revalidação da execução manual.** O novo âmbito de saldo não integrado não é
+aceite na exportação JSON sem PDF. POST `/gerar-powerpoint-execucao-com-fonte`
+recebe o original e a revisão, confere SHA-256/nome, páginas/leitura, período,
+fontes e capítulos e reconstitui os mapas a partir do PDF. Não reutiliza alegadas
+provas do cliente nem permite omitir capítulos zero. A exportação automática já
+refaz a análise da fonte. Projetos legados mantêm o âmbito anterior por defeito e
+exigem nova conferência quando as verificações deixam de corresponder aos dados.
+
+**Verificação e limites.** Passaram 122 testes backend, 28 JavaScript, lint e build.
+Foram testadas as variantes reais e sintéticas, provas falsas, fontes/períodos
+trocados, omissões, divergências, ficheiros incompatíveis e confirmação obrigatória.
+No Firefox, revistos o PDF de março e o XLSX, incluindo seleção, fontes, bloqueio
+da exportação sem confirmação e limpeza dos dados ao trocar o ficheiro. A recuperação
+JSON sem provas antigas e a associação à entidade foram verificadas por testes.
+As APIs geraram as apresentações de
+execução e balanço, com seis e cinco diapositivos. Ambas abriram no PowerPoint
+nativo sem reparação; foram revistas integralmente após exportação local para PDF
+com a opção de impressão, com fontes, tabelas, gráficos e avisos legíveis. Os
+ficheiros de QA foram fechados, preservando a apresentação original do utilizador.
+
+O suporte continua limitado aos formatos reconhecidos, com revisão humana; não
+constitui uma auditoria global nem um leitor universal de folhas de cálculo.
+PDFs/XLSX privados e artefactos de QA permanecem fora do Git. Os percursos de
+Orçamento Inicial, execução anteriores, tema e animações existentes são mantidos.
 
 ## Confirmação e alertas na exportação do orçamento — 5 de novembro
 

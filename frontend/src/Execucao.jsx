@@ -5,7 +5,7 @@ import GraficoExecucao from './GraficoExecucao'
 import MapasExecucao from './MapasExecucao'
 import { SugestoesPaginas } from './IdentificacaoDocumento'
 import { paginasSugeridas, paginaAutomatica } from './identificacaoProjeto'
-import { camposExecucao as campos, conferirProjetoExecucao, conferirCategoriasExecucao, conferirEstadoMapas, pendenciasExportacaoExecucao } from './execucaoProjeto'
+import { rotulosExecucao, conferirProjetoExecucao, conferirCategoriasExecucao, conferirEstadoMapas, pendenciasExportacaoExecucao } from './execucaoProjeto'
 import BotaoFonte from './BotaoFonte'
 
 async function pedido(url, body, multipart = false) {
@@ -168,9 +168,12 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
     if (bloqueado || !confirmado || pendencias.length) return
     setOcupado('execucao-powerpoint'); setErro('')
     try {
-      const resposta = await fetch('/api/gerar-powerpoint-execucao', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...resumo, receitas: categorias.receitas, despesas: categorias.despesas, confirmado, animacoes,
-          mapas_solicitados: mapasSolicitados, mapas: mapas?.mapas ?? null, pdf_sha256: hashPdf }) })
+      const revisao = JSON.stringify({ ...resumo, receitas: categorias.receitas, despesas: categorias.despesas, confirmado, animacoes,
+        mapas_solicitados: mapasSolicitados, mapas: mapas?.mapas ?? null, pdf_sha256: hashPdf })
+      const form = new FormData(); form.append('ficheiro', ficheiro); form.append('revisao', revisao)
+      const comFonte = resumo.dados.saldo_integrado_receita === false
+      const resposta = await fetch(comFonte ? '/api/gerar-powerpoint-execucao-com-fonte' : '/api/gerar-powerpoint-execucao',
+        { method: 'POST', ...(comFonte ? { body: form } : { headers: { 'Content-Type': 'application/json' }, body: revisao }) })
       if (!resposta.ok) {
         const d = await resposta.json().catch(() => null)
         throw new Error(typeof d?.detail === 'string' ? d.detail : 'Não foi possível gerar a apresentação. Verifique os campos e as fontes.')
@@ -197,12 +200,13 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
     {resumo && <>
       <p>Fonte: {resumo.ficheiro} — páginas {resumo.paginas.join(', ')}. Estado: por rever.</p>
       <p className="aviso">Confirme rubricas, colunas e período no PDF. Saldo anterior não é receita nova. Os valores previstos não estão identificados aqui como orçamento inicial.</p>
+      {resumo.dados.saldo_integrado_receita === false && <p className="aviso">Saldo anterior não integrado nas receitas: os totais publicados mantêm-se sem esse saldo; o valor transitado vem do resultado e entra apenas no cálculo do saldo de execução. A exportação volta a conferir o PDF original.</p>}
       <div className="campos-totais">
         <label>Autarquia<input disabled={bloqueado} value={resumo.dados.entidade ?? ''} onChange={(e) => alterarPeriodo('entidade', e.target.value)} /></label>
         <label>Data de referência<input type="date" disabled={bloqueado} value={resumo.dados.data_referencia ?? ''} onChange={(e) => alterarPeriodo('data_referencia', e.target.value || null)} /></label>
       </div>
       {[['fonte_entidade', 'Entidade'], ['fonte_data', 'Data']].map(([chave, titulo]) => <div key={chave}><p>{titulo}: página {resumo.dados[chave]?.pagina ?? 'não identificada'} — {resumo.dados[chave]?.excerto ?? 'Sem evidência extraída'}</p><BotaoFonte fonte={resumo.dados[chave]} titulo={titulo} /></div>)}
-      {Object.entries(campos).map(([chave, titulo]) => {
+      {Object.entries(rotulosExecucao(resumo.dados)).map(([chave, titulo]) => {
         const campo = resumo.dados.campos[chave]
         return <fieldset key={chave} disabled={bloqueado}>
           <legend>{titulo}</legend>

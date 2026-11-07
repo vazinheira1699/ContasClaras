@@ -4,9 +4,11 @@ Mantém a biblioteca e o formato nativo usados pela aplicação existente.
 """
 from decimal import Decimal
 from io import BytesIO
+import re
 
-from fastapi import HTTPException
+from fastapi import File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
+from pydantic import ValidationError
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
@@ -16,9 +18,11 @@ from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.text import PP_ALIGN
 from pptx.util import Inches, Pt
 
-from execucao import ROTULOS
-from execucao_categorias import PedidoApresentacaoExecucao, validar_capitulos
-from execucao_mapas import comparar_mapas
+from execucao import conferir_fontes, rotulos_execucao
+from execucao_categorias import (PedidoApresentacaoExecucao, conferir_extracao_capitulos,
+                                 texto_tabela_capitulos, validar_capitulos)
+from execucao_mapas import MapasExecucao, assinatura_resumo, comparar_mapas, ler_mapa_ncp26
+from leitura_pdf import exigir_leitura
 from powerpoint_estilo import painel, TURQUESA, CORAL, AZUL, AMARELO, VERDE
 
 
@@ -43,7 +47,14 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
             if grupo.tipo != tipo or not validar_capitulos(pedido, grupo, converter, formatar)['coincide']:
                 raise HTTPException(400, f'As duas somas dos capítulos de {tipo} devem coincidir antes de exportar.')
     d = pedido.dados
-    valores = {c: converter(m.valor, ROTULOS[c]) for c, m in d.campos.items()}
+    rotulos = rotulos_execucao(d)
+    valores = {c: converter(m.valor, rotulos[c]) for c, m in d.campos.items()}
+    nota_ambito = ''
+    if not d.saldo_integrado_receita:
+        f = d.fonte_saldo_nao_integrado
+        nota_ambito = ('Os totais previsto e cobrado publicados não incluem integração do saldo anterior. '
+                       'Esse saldo é obtido do quadro de resultado e integra o cálculo do saldo de execução. '
+                       f'Prova da rubrica 16 nula: página {f.pagina}.\n{f.excerto}')
     periodo = d.data_referencia.strftime('%d/%m/%Y')
     prs = Presentation()
     prs.slide_width = Inches(13.333); prs.slide_height = Inches(7.5)
@@ -65,7 +76,7 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
         return shape
 
     def fonte_campos(chaves):
-        return '\n'.join(f'{ROTULOS[c]}: {formatar(valores[c])} € | página {d.campos[c].fonte.pagina}\n{d.campos[c].fonte.excerto}' for c in chaves)
+        return '\n'.join(f'{rotulos[c]}: {formatar(valores[c])} € | página {d.campos[c].fonte.pagina}\n{d.campos[c].fonte.excerto}' for c in chaves)
 
     def slide(titulo, chaves=(), notas='', paginas=None):
         sl = prs.slides.add_slide(prs.slide_layouts[6])
@@ -75,7 +86,8 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
         fonte = f'Fonte: {pedido.ficheiro} | Páginas {", ".join(map(str, pags))}'
         texto(sl, fonte, .65, 6.65, 12, .35, 12)
         texto(sl, f'Execução parcial até {periodo} · {numero}/6', .65, 7.05, 12, .3, 12)
-        sl.notes_slide.notes_text_frame.text = (notas + '\n\n' + fonte + '\n' + fonte_campos(chaves))
+        sl.notes_slide.notes_text_frame.text = (notas + '\n\n' + fonte + '\n' + fonte_campos(chaves)
+                                               + ('\n\n' + nota_ambito if nota_ambito else ''))
         return sl
 
     def progresso(sl, previsto, executado, tipo, y, altura=.45):
@@ -115,7 +127,8 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
         detalhe = texto(sl, nota, x+.30, 4.25, 3.25, .65, 16)
         for shape in (etiqueta,valor,detalhe):
             for par in shape.text_frame.paragraphs: par.alignment = PP_ALIGN.CENTER
-    texto(sl, 'O saldo anterior entra na composição do saldo de execução.\nMantém-se separado da receita cobrada no período.', .85, 5.55, 11.7, .7, 20)
+    texto(sl, 'O saldo anterior entra na composição do saldo de execução.\nMantém-se separado da receita cobrada no período.' if d.saldo_integrado_receita else
+          'Totais de receita publicados sem integração do saldo anterior.\nO saldo anterior é considerado no resultado da execução.', .85, 5.55, 11.7, .7, 20)
 
     for tipo, titulo, campos, etiquetas, indice_taxa in [
         ('receitas', 'Receitas: previsto e cobrado', ['receita_prevista', 'receita_cobrada'], ['Previsto', 'Cobrado'], 0),
@@ -200,7 +213,7 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
     paginas_fontes = list(pedido.paginas)
     if conferencia_mapas:
         paginas_fontes += pedido.mapas.receitas.paginas + pedido.mapas.despesas.paginas
-    sl = slide('Fontes e limites', list(ROTULOS),
+    sl = slide('Fontes e limites', list(rotulos),
                'Os cálculos são recalculados no servidor. As verificações aritméticas não certificam a correspondência entre valor e coluna. Não inferir causas de variações, qualidade da gestão, dívida ou lucro.\n' + '\n'.join(d.observacoes), paginas=paginas_fontes)
     if conferencia_mapas:
         notas = ['Conferência adicional dos mapas detalhados — totais coincidentes.']
@@ -219,18 +232,93 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
     else:
         sl.notes_slide.notes_text_frame.text += '\n\nMapas detalhados não conferidos nesta apresentação. Apenas resumo e eventuais capítulos revistos.'
     painel(sl, .65, 1.40, 12.1, 3.90)
-    texto(sl, '\n'.join(f'{ROTULOS[c]} — página {d.campos[c].fonte.pagina}' for c in ROTULOS), 1.0, 1.72, 11.4, 3.15, 17)
+    texto(sl, '\n'.join(f'{rotulos[c]} — página {d.campos[c].fonte.pagina}' for c in rotulos), 1.0, 1.72, 11.4, 3.15, 17)
     estado_mapas = 'Totais dos mapas conferidos; taxas e bases nas notas.' if conferencia_mapas else 'Mapas detalhados não conferidos.'
-    texto(sl, 'Período parcial. Saldo anterior separado da receita do período.\n' + estado_mapas + ' Fontes e cálculos completos nas notas.', .65, 5.45, 12, 1, 19)
+    contexto_saldo = ('Período parcial. Saldo anterior separado da receita do período.' if d.saldo_integrado_receita else
+                      'Saldo anterior apurado no resultado; não integrado nos totais de receita.')
+    texto(sl, contexto_saldo + '\n' + estado_mapas + ' Fontes e cálculos completos nas notas.', .65, 5.45, 12, 1, 19)
     from powerpoint_estilo import aplicar_estilo_visual
     aplicar_estilo_visual(prs, pedido.animacoes)
     saida = BytesIO(); prs.save(saida)
     return saida.getvalue()
 
 
-def criar_rota_powerpoint(app, converter, formatar, validar_resumo):
-    @app.post('/gerar-powerpoint-execucao')
-    def gerar(pedido: PedidoApresentacaoExecucao):
+def criar_rota_powerpoint(app, converter, formatar, validar_resumo, ler_pdf):
+    def resposta(pedido):
         return Response(construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo),
             media_type='application/vnd.openxmlformats-officedocument.presentationml.presentation',
-            headers={'Content-Disposition': f'attachment; filename="ContasClaras-execucao-{pedido.dados.data_referencia}.pptx"'})
+            headers={'Content-Disposition': f'attachment; filename="ContasClaras-execucao-{pedido.dados.data_referencia}.pptx"',
+                     'Cache-Control': 'no-store'})
+
+    @app.post('/gerar-powerpoint-execucao')
+    def gerar(pedido: PedidoApresentacaoExecucao):
+        if not pedido.dados.saldo_integrado_receita:
+            raise HTTPException(422, 'Envie o PDF original para conferir a fonte do saldo não integrado antes de gerar a apresentação.')
+        return resposta(pedido)
+
+    @app.post('/gerar-powerpoint-execucao-com-fonte')
+    async def gerar_com_fonte(ficheiro: UploadFile = File(...), revisao: str = Form(..., max_length=250000)):
+        try:
+            pedido = PedidoApresentacaoExecucao.model_validate_json(revisao)
+        except (ValidationError, ValueError):
+            raise HTTPException(400, 'Pedido de apresentação inválido para conferir o PDF original.')
+        if not pedido.confirmado:
+            raise HTTPException(400, 'Confirme a revisão dos valores, colunas, período e fontes antes de exportar.')
+        if not validar_resumo(pedido)['coincide']:
+            raise HTTPException(400, 'Os totais ou o saldo de execução não coincidem. Corrija antes de exportar.')
+        if pedido.pdf_sha256 is None:
+            raise HTTPException(400, 'Falta a identificação do PDF original. Carregue novamente o documento.')
+        documento = await ler_pdf(ficheiro)
+        if pedido.pdf_sha256 != documento['pdf_sha256']:
+            raise HTTPException(409, 'A revisão não corresponde ao conteúdo do PDF original. Carregue e reveja o documento correto.')
+        if pedido.ficheiro != documento['ficheiro']:
+            raise HTTPException(400, 'A revisão não corresponde ao nome do PDF original.')
+
+        def textos(paginas):
+            if (not paginas or len(set(paginas)) != len(paginas)
+                    or any(not 1 <= n <= documento['total_paginas'] for n in paginas)):
+                raise HTTPException(400, 'Páginas de origem inválidas ou repetidas para conferir o PDF original.')
+            exigir_leitura(documento, paginas)
+            return {n: documento['paginas'][n-1]['texto'] for n in paginas}
+
+        def conferir_periodo(paginas):
+            if pedido.dados.saldo_integrado_receita:
+                return
+            # A prova da rubrica 16 nula deve pertencer ao mesmo âmbito dos
+            # valores revistos, não a outra entidade/período num PDF composto.
+            from execucao_automatica import conferir_cabecalhos
+            try:
+                conferir_cabecalhos(documento, paginas, {'entidade': pedido.dados.entidade,
+                    'data_referencia': pedido.dados.data_referencia.isoformat()})
+            except ValueError as erro:
+                raise HTTPException(422, str(erro))
+
+        conferir_fontes(pedido.dados, textos(pedido.paginas), rotulos_execucao(pedido.dados))
+        conferir_periodo(pedido.paginas)
+        for tipo in ('receitas', 'despesas'):
+            grupo = getattr(pedido, tipo)
+            if grupo is None:
+                continue
+            if grupo.tipo != tipo:
+                raise HTTPException(400, 'O tipo dos capítulos não corresponde ao grupo enviado.')
+            origem = textos(grupo.paginas)
+            conferir_periodo(grupo.paginas)
+            conferir_extracao_capitulos(grupo, origem, pedido.dados.data_referencia)
+            # A lista de códigos também provém do PDF, não de uma alegada
+            # conferência guardada pelo cliente. Conservar capítulos zero.
+            codigos = sorted({c[:2] for texto in origem.values()
+                for c in re.findall(r'(?m)^([0-9]{2}0{8})(?:\s|$)', texto_tabela_capitulos(texto))
+                if c[:2] != '00' and not (tipo == 'receitas' and c[:2] == '16')})
+            if codigos:
+                grupo.codigos_fonte = codigos
+        if pedido.mapas_solicitados or pedido.mapas is not None:
+            if pedido.mapas is None:
+                raise HTTPException(400, 'Faltam as páginas dos mapas detalhados para repetir a conferência.')
+            grupos = {}
+            for tipo in ('receitas', 'despesas'):
+                selecao = getattr(pedido.mapas, tipo).paginas
+                grupos[tipo] = ler_mapa_ncp26(textos(selecao), tipo, pedido.dados.entidade, pedido.dados.data_referencia,
+                                            exigir_saldo=pedido.dados.saldo_integrado_receita)
+            pedido.mapas = MapasExecucao(pdf_sha256=documento['pdf_sha256'], assinatura_resumo=assinatura_resumo(pedido), **grupos)
+            pedido.mapas_solicitados = True
+        return resposta(pedido)

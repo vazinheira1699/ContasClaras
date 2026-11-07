@@ -187,7 +187,7 @@ class TestExecucao(unittest.TestCase):
                 self.assertIn(f'PÁGINA FÍSICA {p}', chamada.call_args.kwargs['json']['messages'][1]['content'])
 
     def test_pdf_real_se_disponivel(self):
-        ficheiros = list((Path(__file__).parent.parent / 'documentos-teste').glob('RF*.pdf'))
+        ficheiros = list((Path(__file__).parent.parent / 'documentos-teste').glob('RF 31-08-2026*.pdf'))
         if not ficheiros: self.skipTest('PDF privado não disponível')
         with pymupdf.open(ficheiros[0]) as d:
             conferir_fontes(ResumoExecucao.model_validate(resumo()), {p: d[p-1].get_text() for p in PAGINAS})

@@ -44,6 +44,8 @@ class ResumoExecucao(BaseModel):
     fonte_data: Fonte | None
     campos: dict[Campo, Montante]
     observacoes: list[str] = Field(max_length=30)
+    saldo_integrado_receita: bool = Field(default=True, strict=True)
+    fonte_saldo_nao_integrado: Fonte | None = None
 
 
 class PedidoExecucao(BaseModel):
@@ -54,6 +56,32 @@ class PedidoExecucao(BaseModel):
 
 def normalizar(texto):
     return ' '.join(texto.split())
+
+
+def rotulos_execucao(resumo):
+    rotulos = dict(ROTULOS)
+    if not getattr(resumo, 'saldo_integrado_receita', True):
+        rotulos.update(receita_prevista_com_saldo='Total previsto publicado sem saldo anterior',
+                       receita_cobrada_com_saldo='Total cobrado publicado sem saldo anterior')
+    return rotulos
+
+
+def conferir_ambito_saldo(resumo, textos=None):
+    """A ausência de integração exige uma rubrica 16 explicitamente nula.
+
+    O saldo transitado positivo continua a ser extraído do quadro de resultado;
+    não é substituído pelo zero da tabela nem somado a totais publicados.
+    """
+    if getattr(resumo, 'saldo_integrado_receita', True): return
+    origem = getattr(resumo, 'fonte_saldo_nao_integrado', None)
+    if origem is None:
+        raise HTTPException(422, 'Falta a fonte que demonstra que o saldo anterior não está integrado nas receitas.')
+    numero = r'[+-]?(?:[0-9]{1,3}(?:[ .][0-9]{3})+|[0-9]+),[0-9]{2}'
+    m = re.fullmatch(r'1600000000\s+Saldo da Gerência Anterior(?: na posse)?\s+('+numero+r')\s+('+numero+r')\s+('+numero+r')\s+100(?:,0{1,3})?%(?:\s+0(?:,0{1,3})?%)?', normalizar(origem.excerto), re.I)
+    if not m or any(Decimal(v.replace(' ', '').replace('.', '').replace(',', '.')) != 0 for v in m.groups()):
+        raise HTTPException(422, 'A fonte do saldo não integrado deve identificar a rubrica 16 com as três colunas monetárias nulas.')
+    if textos is not None and (origem.pagina not in textos or normalizar(origem.excerto) not in normalizar(textos[origem.pagina])):
+        raise HTTPException(422, 'A prova de não integração do saldo não consta das páginas do PDF selecionadas.')
 
 
 def normalizar_montantes_ia(resumo, rotulos=ROTULOS):
@@ -112,6 +140,7 @@ def recuperar_excertos_tabelas(resumo, textos, rotulos=ROTULOS):
 
 def conferir_fontes(resumo, textos, rotulos=ROTULOS):
     """Confirma presença da evidência; não certifica a interpretação da coluna."""
+    conferir_ambito_saldo(resumo, textos)
     def conferir(fonte, rotulo):
         if fonte is None or fonte.pagina not in textos:
             raise HTTPException(422, 'Falta uma página de origem selecionada para um dos campos.')
@@ -182,6 +211,10 @@ def criar_rotas(app, ler_pdf, converter, formatar):
                     'Se o documento não for de execução, deixe os campos sem valor e explique nas observações. '
                     'Copie montantes com vírgula decimal, sem euro e sem sinal + inicial. '
                     'Separe receita prevista e cobrada sem saldo anterior dos totais que incluem esse saldo. '
+                    'Se a rubrica 16 apresenta explicitamente três montantes zero e o quadro de resultado tem saldo anterior positivo, '
+                    'use saldo_integrado_receita=false, fonte_saldo_nao_integrado com a linha literal completa da rubrica 16, '
+                    'saldo_anterior do quadro de resultado e conserve nos campos de totais os valores publicados sem lhes somar o saldo. '
+                    'Caso contrário mantenha saldo_integrado_receita=true e fonte_saldo_nao_integrado=null; não adivinhe esse âmbito. '
                     'Saldo de gerência anterior não é receita nova nem orçamento inicial anterior. '
                     'Dotações não são despesa paga. O saldo da coluna de uma rubrica não é o saldo de execução global. '
                     'Leia tabelas continuadas entre páginas. Não extraia números de escalas de gráficos. '
@@ -222,6 +255,9 @@ def criar_rotas(app, ler_pdf, converter, formatar):
     @app.post('/validar-execucao')
     def validar_execucao(pedido: PedidoExecucao):
         resumo = pedido.dados
+        conferir_ambito_saldo(resumo)
+        if not resumo.saldo_integrado_receita and resumo.fonte_saldo_nao_integrado.pagina not in pedido.paginas:
+            raise HTTPException(400, 'A fonte da não integração do saldo deve pertencer às páginas selecionadas.')
         if any(p < 1 for p in pedido.paginas) or len(set(pedido.paginas)) != len(pedido.paginas):
             raise HTTPException(400, 'Selecione páginas de origem distintas e positivas.')
         for fonte in (resumo.fonte_entidade, resumo.fonte_data):
@@ -241,9 +277,11 @@ def criar_rotas(app, ler_pdf, converter, formatar):
                 raise HTTPException(400, f'Montante fora do âmbito deste resumo: {rotulo}.')
             valores[chave] = valor
         verificacoes = []
+        integrado = resumo.saldo_integrado_receita
+        parcela = valores['saldo_anterior'] if integrado else Decimal(0)
         for nome, calculado, apresentado in [
-            ('Total previsto incluindo saldo', valores['receita_prevista'] + valores['saldo_anterior'], valores['receita_prevista_com_saldo']),
-            ('Total cobrado incluindo saldo', valores['receita_cobrada'] + valores['saldo_anterior'], valores['receita_cobrada_com_saldo']),
+            ('Total previsto incluindo saldo' if integrado else 'Total previsto publicado, saldo anterior não integrado', valores['receita_prevista'] + parcela, valores['receita_prevista_com_saldo']),
+            ('Total cobrado incluindo saldo' if integrado else 'Total cobrado publicado, saldo anterior não integrado', valores['receita_cobrada'] + parcela, valores['receita_cobrada_com_saldo']),
             ('Saldo anterior + cobrado − pago', valores['saldo_anterior'] + valores['receita_cobrada'] - valores['despesa_paga'], valores['saldo_execucao']),
         ]:
             verificacoes.append({'nome': nome, 'calculado': formatar(calculado), 'apresentado': formatar(apresentado),
@@ -251,7 +289,7 @@ def criar_rotas(app, ler_pdf, converter, formatar):
         taxas = []
         for nome, numerador, denominador in [
             ('Receita sem saldo anterior', 'receita_cobrada', 'receita_prevista'),
-            ('Receita incluindo saldo anterior', 'receita_cobrada_com_saldo', 'receita_prevista_com_saldo'),
+            ('Receita incluindo saldo anterior' if integrado else 'Receita publicada sem integração do saldo anterior', 'receita_cobrada_com_saldo', 'receita_prevista_com_saldo'),
             ('Despesa paga / dotações', 'despesa_paga', 'dotacoes_despesa'),
         ]:
             n, d = valores[numerador], valores[denominador]

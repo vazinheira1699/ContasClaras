@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { camposExecucao, conferirProjetoExecucao } from './execucaoProjeto.js'
+import { camposExecucao, conferirProjetoExecucao, rotulosExecucao } from './execucaoProjeto.js'
 
 const hash = 'a'.repeat(64)
 function projeto() {
@@ -13,6 +13,20 @@ function projeto() {
   } }
 }
 const documento = { ficheiro: 'renomeado.pdf', total_paginas: 25 }
+test('JSON conserva âmbito do saldo, exige fonte e usa rótulos adequados sem inventar totais', () => {
+  const p = projeto()
+  assert.equal(conferirProjetoExecucao(p, documento, hash).dados.saldo_integrado_receita, true)
+  p.resumo.dados.saldo_integrado_receita = false
+  assert.throws(() => conferirProjetoExecucao(p, documento, hash))
+  p.resumo.dados.fonte_saldo_nao_integrado = { pagina: 2, excerto: '1600000000 Saldo da gerência anterior na posse 0,00 0,00 0,00 100%' }
+  const r = conferirProjetoExecucao(p, documento, hash)
+  assert.equal(r.dados.saldo_integrado_receita, false)
+  assert.deepEqual(r.dados.fonte_saldo_nao_integrado, p.resumo.dados.fonte_saldo_nao_integrado)
+  assert.match(rotulosExecucao(r.dados).receita_prevista_com_saldo, /sem saldo anterior/)
+  assert.match(rotulosExecucao({}).receita_prevista_com_saldo, /incluindo/)
+  p.resumo.dados.saldo_integrado_receita = 'false'
+  assert.throws(() => conferirProjetoExecucao(p, documento, hash))
+})
 test('importação associa ao conteúdo do PDF e descarta verificações antigas', () => {
   const p = projeto()
   const r = conferirProjetoExecucao(p, documento, hash)
