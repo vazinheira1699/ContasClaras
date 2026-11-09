@@ -1,6 +1,35 @@
 # ContasClaras — contexto para continuar no Codex
 
-Atualizado em 6 de novembro de 2026.
+Atualizado em 8 de novembro de 2026.
+
+## Preparar a instalação para um colega — 8 de novembro
+
+Criados `backend/requirements.txt` e `README.md` na branch
+`chore/preparar-instalacao`, a partir de `feat/documentos-variantes-automaticas`
+(`ed951e2`), com estado Git inicialmente limpo. Não altera código da aplicação,
+o modelo `qwen3:14b`, os formatos financeiros ou o tema das apresentações.
+
+O requirements fixa as oito dependências Python diretas nas versões do ambiente
+validado: FastAPI, HTTPX, Pydantic, PyMuPDF, python-multipart, python-pptx,
+Starlette e Uvicorn. Inclui os pacotes necessários para os formulários e para
+arrancar o servidor; não é uma cópia integral da `.venv` nem um lock das
+dependências transitivas. Ollama/modelo e Tesseract/idioma `por` são instalados
+separadamente. O frontend mantém `npm ci` e o `package-lock.json` existente.
+
+O README documenta acesso ao repositório privado com a própria conta do colega,
+branch completa, Python 3.13, Node 26, instalação e arranque em Windows/PowerShell
+e macOS, OCR/IA, verificações e partilha separada dos documentos privados.
+Conserva os recursos do tema; não se transferem `.venv` ou `node_modules` entre
+sistemas. No Windows, os comandos usam o Python da `.venv` e `npm.cmd`, sem
+exigir alterações à política de execução do PowerShell.
+
+Verificação: instalação pelo requirements num ambiente temporário novo em
+macOS/Python 3.13.7, `pip check` sem conflitos, Uvicorn disponível e os 122 testes
+backend aprovados nesse ambiente. Resolução dos pacotes binários para Windows
+64 bits/Python 3.13 também aprovada por `pip --dry-run`; a execução real em
+Windows continua por validar no computador de destino. Ambiente original e
+documentos preservados; ficheiros de verificação fora do Git. O comando
+`node --test` documentado também passou os 28 testes JavaScript. `main` preservada.
 
 ## Novos documentos e seleção automática do leitor — 6 de novembro
 

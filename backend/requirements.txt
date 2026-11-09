@@ -1,0 +1,12 @@
+# Dependências diretas do backend, nas versões do ambiente validado com Python 3.13.
+# Instalar nesta pasta: python -m pip install -r requirements.txt
+# Ollama/qwen3:14b e Tesseract/por são instalados separadamente (ver ../README.md).
+# Não é um lock completo das dependências transitivas.
+fastapi==0.162.0
+httpx==0.28.1
+pydantic==2.14.1
+PyMuPDF==2.0
+python-multipart==0.0.32
+python-pptx==1.0.2
+starlette==1.10.0
+uvicorn==0.54.0

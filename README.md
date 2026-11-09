@@ -1,0 +1,128 @@
+# ContasClaras
+
+Aplicação local para ler documentos autárquicos, rever valores nas fontes e gerar
+apresentações PowerPoint editáveis. Inclui Orçamento Inicial, Execução Orçamental
+em PDF e balanços patrimoniais em XLSX com esquema reconhecido.
+
+A leitura dos formatos reconhecidos é automática; outros layouts podem exigir
+revisão manual. A geração exige confirmação humana e resolução das pendências.
+O leitor XLSX não executa fórmulas, macros ou ligações externas.
+
+## Obter o projeto
+
+O repositório é privado: convide o colega como colaborador e peça-lhe que aceite
+o convite com a própria conta GitHub.
+Na pasta onde pretende guardar o projeto:
+
+```sh
+git clone --branch chore/preparar-instalacao https://github.com/vazinheira1699/ContasClaras.git
+cd ContasClaras
+```
+
+Transfira o projeto inteiro, incluindo `backend/assets/tema_sousel`, necessário
+para as apresentações. Recrie os ambientes e dependências no computador de
+destino; não copie `.venv` ou `node_modules` do macOS para o Windows.
+Os documentos de `documentos-teste/`, projetos JSON e apresentações geradas estão excluídos
+do Git e devem ser partilhados separadamente, quando autorizado.
+
+## Preparar o computador
+
+- Python **3.13**, com o comando `py` no Windows ou `python3.13` no macOS.
+- Node.js **26** e npm, usados nas verificações locais desta versão.
+- Git, para obter e atualizar o repositório.
+- [Ollama](https://ollama.com/) para os percursos de IA local.
+- Tesseract com o idioma `por`, para páginas que necessitam de OCR.
+
+As verificações locais foram realizadas em macOS. O arranque no Windows está
+documentado abaixo, mas ainda não foi validado nesse sistema. Foi verificada a
+resolução dos pacotes para Python 3.13 em Windows de 64 bits; isso não substitui
+o teste da aplicação nesse computador.
+
+## Arrancar no Windows — PowerShell
+
+No primeiro terminal, a partir da pasta raiz `ContasClaras`:
+
+```powershell
+cd backend
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Mantenha este terminal aberto. Execute o backend pelo Uvicorn: `main.py` isolado
+apenas define a aplicação. Os comandos acima não exigem ativar o ambiente virtual.
+
+Abra outro terminal na pasta raiz `ContasClaras`:
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+`npm.cmd` evita depender da execução de scripts PowerShell. Abra o endereço
+mostrado pelo Vite, normalmente `http://localhost:5173`.
+Nas utilizações seguintes, execute apenas o comando Uvicorn no primeiro terminal
+e `npm.cmd run dev` no segundo, mantendo o Ollama em execução quando necessário.
+Utilize Ctrl+C em cada terminal para parar os servidores.
+
+## Arrancar no macOS
+
+No primeiro terminal, a partir da pasta raiz:
+
+```sh
+cd backend
+python3.13 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Noutro terminal, novamente a partir da pasta raiz:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+## IA e OCR locais
+
+Depois de instalar e abrir a aplicação Ollama, descarregue o modelo e mantenha
+o serviço em execução:
+
+```sh
+ollama pull qwen3:14b
+ollama list
+```
+
+O backend contacta o Ollama em `127.0.0.1:11434`. As tabelas reconhecidas usam
+leitores determinísticos; as funções de IA dependem deste modelo local.
+
+Instale o Tesseract segundo a [documentação oficial](https://tesseract-ocr.github.io/tessdoc/Installation.html)
+e confirme que `tesseract --list-langs` inclui `por`. No Windows, a pasta que contém
+`tesseract.exe` deve estar no `PATH` do terminal que inicia o backend.
+O idioma pode estar instalado no sistema ou em `backend/.ocr/tessdata/por.traineddata`;
+esta pasta local é detetada automaticamente e não vem no Git. Em alternativa,
+`OCR_TESSDATA_DIR` deve apontar para a pasta que contém o modelo, não para o ficheiro.
+Reinicie o backend depois de alterar estas variáveis. Consulte [OCR.md](backend/OCR.md)
+para os comandos e o [modelo português oficial](https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/por.traineddata).
+
+## Verificar a instalação
+
+Com o backend iniciado, consulte `http://127.0.0.1:8000/docs` e
+`http://127.0.0.1:8000/estado-ocr`. Para páginas digitalizadas, o segundo deve
+indicar `disponivel: true`. A interface abre no endereço apresentado pelo Vite.
+
+Na pasta `backend`, Windows: `.\.venv\Scripts\python.exe -B -m unittest discover -s .`.
+No macOS: `.venv/bin/python -B -m unittest discover -s .`.
+Os testes que dependem dos documentos privados são ignorados quando estes faltam.
+Na pasta `frontend`, execute `node --test`, `npm.cmd run lint` e
+`npm.cmd run build` no Windows; no macOS, use `npm` em vez de `npm.cmd`.
+
+O frontend encaminha `/api` para `127.0.0.1:8000`; mantenha o backend nessa porta
+ou ajuste explicitamente `frontend/vite.config.js`. `backend/requirements.txt`
+fixa as dependências Python diretas; não é um lock completo das transitivas.
+Consulte [o contexto do projeto](CONTEXTO_PROJETO.md) e [o guia do frontend](frontend/README.md)
+para formatos suportados, funcionamento, limites e verificações anteriores.
