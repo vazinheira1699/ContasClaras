@@ -49,10 +49,17 @@ export function aplicarRascunhoExecucaoAutomatica(analise, rascunho) {
   return invalidarExecucaoAutomatica(a)
 }
 
-export function pendenciasExecucaoAutomatica(analise, confirmado) {
+// Alertas que exigem uma decisão explícita antes de exportar (por exemplo,
+// mapas com data final diferente da do relatório).
+export function decisoesPendentesExecucaoAutomatica(analise, decisoes = []) {
+  return analise?.alertas?.filter((a) => a.bloqueia && !decisoes.includes(a.codigo)) ?? []
+}
+
+export function pendenciasExecucaoAutomatica(analise, confirmado, decisoes = []) {
   if (!analise) return ['A preparação ainda não terminou.']
   if (analise.por_validar) return ['Valide novamente os valores e fontes editados antes de confirmar a revisão.']
   const ps = [...analise.pendencias]
+  for (const alerta of decisoesPendentesExecucaoAutomatica(analise, decisoes)) ps.push(`Falta a decisão: ${alerta.titulo}.`)
   if (!analise.validacao?.coincide) ps.push('O resumo precisa de uma verificação válida.')
   for (const tipo of ['receitas', 'despesas']) if (!analise.categorias[tipo]?.verificacao?.coincide) ps.push(`Falta conferir os capítulos de ${tipo}.`)
   if (analise.conferencia_mapas && !analise.conferencia_mapas.resultado?.coincide) ps.push('Há diferenças nos mapas detalhados.')

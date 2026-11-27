@@ -5,7 +5,7 @@ import { estiloParaPedido } from './estiloApresentacaoProjeto'
 import GraficoExecucao from './GraficoExecucao'
 import MapasExecucao from './MapasExecucao'
 import { rotulosExecucao } from './execucaoProjeto'
-import { aplicarRascunhoExecucaoAutomatica, conferirProjetoExecucaoAutomatica, edicaoExecucaoAutomatica, invalidarExecucaoAutomatica, pendenciasExecucaoAutomatica } from './execucaoAutomaticaProjeto'
+import { aplicarRascunhoExecucaoAutomatica, conferirProjetoExecucaoAutomatica, decisoesPendentesExecucaoAutomatica, edicaoExecucaoAutomatica, invalidarExecucaoAutomatica, pendenciasExecucaoAutomatica } from './execucaoAutomaticaProjeto'
 
 function guardar(conteudo, nome, tipo) {
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }))
@@ -22,6 +22,7 @@ function Fonte({ fonte, titulo, editar, ocupado, paginas }) {
 export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupado, setOcupado, estilo, setEstilo }) {
   const [analise, setAnalise] = useState(null)
   const [confirmado, setConfirmado] = useState(false)
+  const [decisoes, setDecisoes] = useState([])
   const [animacoes, setAnimacoes] = useState(true)
   const [erro, setErro] = useState('')
   const [mensagem, setMensagem] = useState('')
@@ -33,7 +34,7 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
     async function preparar() {
       await Promise.resolve()
       if (!ativo) return
-      setOcupado('execucao-auto'); setAnalise(null); setConfirmado(false); setErro('')
+      setOcupado('execucao-auto'); setAnalise(null); setConfirmado(false); setDecisoes([]); setErro('')
       try {
         const form = new FormData(); form.append('ficheiro', ficheiro)
         const r = await fetch('/api/preparar-execucao-automatica', { method: 'POST', body: form, signal: controlo.signal })
@@ -48,23 +49,24 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
     return () => { ativo = false; controlo.abort() }
   }, [ficheiro, hashPdf, tentativa, importacao, setOcupado])
   const bloqueado = Boolean(ocupado)
-  const ps = pendenciasExecucaoAutomatica(analise, confirmado)
+  const decisoesPendentes = decisoesPendentesExecucaoAutomatica(analise, decisoes)
+  const ps = pendenciasExecucaoAutomatica(analise, confirmado, decisoes)
   const dados = analise?.resumo?.dados
   const editavel = Boolean(dados && analise.categorias.receitas && analise.categorias.despesas)
   const dataReferencia = dados?.data_referencia?.split('-').reverse().join('/')
   function editarCampo(chave, propriedade, valor) {
     if (bloqueado) return
-    setConfirmado(false); setErro(''); setMensagem('')
+    setConfirmado(false); setDecisoes([]); setErro(''); setMensagem('')
     setAnalise((a) => invalidarExecucaoAutomatica({ ...a, resumo: { ...a.resumo, dados: { ...a.resumo.dados, campos: { ...a.resumo.dados.campos, [chave]: { ...a.resumo.dados.campos[chave], [propriedade]: valor } } } } }))
   }
   function editarCapitulo(tipo, codigo, propriedade, valor) {
     if (bloqueado) return
-    setConfirmado(false); setErro(''); setMensagem('')
+    setConfirmado(false); setDecisoes([]); setErro(''); setMensagem('')
     setAnalise((a) => invalidarExecucaoAutomatica({ ...a, categorias: { ...a.categorias, [tipo]: { ...a.categorias[tipo], rubricas: a.categorias[tipo].rubricas.map((r) => r.codigo === codigo ? { ...r, [propriedade]: valor } : r) } } }))
   }
   async function validarEdicao() {
     if (bloqueado || !analise?.por_validar) return
-    setOcupado('execucao-auto-validar'); setErro(''); setConfirmado(false)
+    setOcupado('execucao-auto-validar'); setErro(''); setConfirmado(false); setDecisoes([])
     try {
       const form = new FormData(); form.append('ficheiro', ficheiro)
       form.append('revisao', JSON.stringify({ assinatura_origem: analise.assinatura_origem, edicao: edicaoExecucaoAutomatica(analise) }))
@@ -91,7 +93,7 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
     setOcupado('execucao-auto-powerpoint'); setErro('')
     try {
       const form = new FormData(); form.append('ficheiro', ficheiro)
-      form.append('revisao', JSON.stringify({ assinatura: analise.assinatura, confirmado, animacoes, estilo: estiloParaPedido(estilo), decisoes: [], ...(analise.assinatura_origem ? { assinatura_origem: analise.assinatura_origem, edicao: edicaoExecucaoAutomatica(analise) } : {}) }))
+      form.append('revisao', JSON.stringify({ assinatura: analise.assinatura, confirmado, animacoes, estilo: estiloParaPedido(estilo), decisoes, ...(analise.assinatura_origem ? { assinatura_origem: analise.assinatura_origem, edicao: edicaoExecucaoAutomatica(analise) } : {}) }))
       const r = await fetch('/api/gerar-execucao-automatica', { method: 'POST', body: form })
       if (!r.ok) { const d = await r.json().catch(() => null); throw new Error(typeof d?.detail === 'string' ? d.detail : 'Não foi possível gerar o PowerPoint.') }
       guardar(await r.blob(), `ContasClaras-execucao-${dados.data_referencia}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
@@ -106,6 +108,11 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
     <button disabled={bloqueado} onClick={() => { setImportacao(null); setTentativa((n) => n + 1); setMensagem('') }}>Repetir preparação e repor valores extraídos</button>
     <label className="importacao-auto">Reabrir preparação automática de execução (.json)<input type="file" accept=".json,application/json" disabled={bloqueado} onChange={importar} /></label>
     {analise && <>
+      {decisoesPendentes.length > 0 && !analise.por_validar && <div className="aviso" role="status">
+        <h3>A apresentação aguarda {decisoesPendentes.length === 1 ? 'uma decisão' : `${decisoesPendentes.length} decisões`}.</h3>
+        <p>Os valores foram conferidos, mas há uma diferença no documento que tem de ser confirmada por si antes de exportar.</p>
+        <a href="#decisoes-execucao">Rever a decisão necessária ↓</a>
+      </div>}
       {analise.pendencias.length > 0 && <div role="alert" className="aviso"><h3>Dados por resolver</h3><ul>{analise.pendencias.map((p, i) => <li key={i}>{p}</li>)}</ul><p>A exportação fica bloqueada. Consulte as fontes e utilize o percurso manual abaixo para outros formatos ou para rever o âmbito.</p></div>}
       {dados && <>
         <h3>{dados.entidade} — situação a {dataReferencia}</h3>
@@ -137,14 +144,25 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
         </details>
       })}
       {analise.conferencia_mapas && <MapasExecucao conferencia={analise.conferencia_mapas} solicitado somenteLeitura />}
-      {analise.alertas.map((a) => <p className="aviso" key={a.codigo}>{a.titulo}: {a.mensagem}</p>)}
+      {analise.alertas.filter((a) => !a.bloqueia).map((a) => <p className="aviso" key={a.codigo}>{a.titulo}: {a.mensagem}</p>)}
+      {analise.alertas.some((a) => a.bloqueia) && !analise.por_validar && <fieldset id="decisoes-execucao" className="decisoes-orcamento" aria-describedby="explicacao-decisoes-execucao">
+        <legend>Confirmar a diferença antes de exportar</legend>
+        <p id="explicacao-decisoes-execucao">Os totais foram conferidos, mas o documento tem uma diferença que a aplicação não decide sozinha. Reveja as fontes no PDF e assinale a decisão para poder gerar a apresentação.</p>
+        <p role="status"><strong>{decisoesPendentes.length === 0 ? 'Decisão registada. Confirme agora a revisão no PDF.' : `Falta ${decisoesPendentes.length === 1 ? 'uma decisão' : `${decisoesPendentes.length} decisões`}.`}</strong></p>
+        {analise.alertas.filter((a) => a.bloqueia).map((a) => <article key={a.codigo} className="aviso decisao-orcamento">
+          <h4 id={`titulo-${a.codigo}`}>{a.titulo}</h4><p id={`mensagem-${a.codigo}`}>{a.mensagem}</p>
+          {(a.fontes ?? []).map((f, i) => <Fonte key={i} fonte={f} titulo={`${a.titulo} — fonte ${i + 1}`} />)}
+          <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={decisoes.includes(a.codigo)} aria-describedby={`titulo-${a.codigo} mensagem-${a.codigo}`}
+            onChange={(e) => { setConfirmado(false); setDecisoes((ds) => e.target.checked ? [...ds, a.codigo] : ds.filter((d) => d !== a.codigo)) }} />{a.decisao}</label>
+        </article>)}
+      </fieldset>}
       <p>{analise.nota}</p>
       <div id="apresentacao" className="acoes-apresentacao">
       <p className="sobretitulo">03 / APRESENTAÇÃO</p>
       <h3>Rever, confirmar, apresentar.</h3>
       {analise.assinatura_origem && <button disabled={bloqueado || !analise.por_validar} onClick={validarEdicao}>{ocupado === 'execucao-auto-validar' ? 'A validar valores e fontes…' : 'Validar valores e fontes editados'}</button>}
       <button disabled={bloqueado} onClick={() => guardar(JSON.stringify({ versao_formato: 9, modo: 'execucao_automatica', pdf_sha256: hashPdf, ficheiro_origem: documento.ficheiro, guardado_em: new Date().toISOString(), edicao: analise.assinatura_origem ? edicaoExecucaoAutomatica(analise) : null, analise }, null, 2), 'contasclaras-execucao-automatica.json', 'application/json')}>Guardar preparação em JSON</button>
-      <label className="confirmacao-execucao"><input type="checkbox" checked={confirmado} disabled={bloqueado || !analise.preparado} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no PDF os valores, período, colunas, saldo anterior e fontes.</label>
+      <label className="confirmacao-execucao"><input type="checkbox" checked={confirmado} disabled={bloqueado || !analise.preparado || decisoesPendentes.length > 0} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no PDF os valores, período, colunas, saldo anterior e fontes{analise.alertas.some((a) => a.bloqueia) ? ', e as decisões indicadas' : ''}.</label>
       <EstiloApresentacao estilo={estilo} setEstilo={setEstilo} ficheiro={ficheiro} hash={hashPdf} desativado={bloqueado} />
       <label className="confirmacao-execucao"><input type="checkbox" checked={animacoes} disabled={bloqueado} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves na apresentação</label>
       {ps.length > 0 && <p role="status">Antes de exportar: {ps.join(' ')}</p>}

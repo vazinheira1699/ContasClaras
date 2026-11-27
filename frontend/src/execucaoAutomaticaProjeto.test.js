@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { aplicarRascunhoExecucaoAutomatica, conferirProjetoExecucaoAutomatica, edicaoExecucaoAutomatica, invalidarExecucaoAutomatica, pendenciasExecucaoAutomatica } from './execucaoAutomaticaProjeto.js'
+import { aplicarRascunhoExecucaoAutomatica, conferirProjetoExecucaoAutomatica, decisoesPendentesExecucaoAutomatica, edicaoExecucaoAutomatica, invalidarExecucaoAutomatica, pendenciasExecucaoAutomatica } from './execucaoAutomaticaProjeto.js'
 import { camposExecucao } from './execucaoProjeto.js'
 
 test('confirmar revisão não ignora diferenças dos capítulos ou mapas', () => {
@@ -11,6 +11,16 @@ test('confirmar revisão não ignora diferenças dos capítulos ou mapas', () =>
   assert.ok(pendenciasExecucaoAutomatica(a, true).length)
   a.conferencia_mapas = null; a.categorias.receitas.verificacao = null
   assert.ok(pendenciasExecucaoAutomatica(a, true).length)
+})
+test('alerta bloqueante exige a decisão antes de exportar, mesmo com a revisão confirmada', () => {
+  const a = { pendencias: [], preparado: true, validacao: { coincide: true }, categorias: { receitas: { verificacao: { coincide: true } }, despesas: { verificacao: { coincide: true } } }, conferencia_mapas: { resultado: { coincide: true } },
+    alertas: [{ codigo: 'data_mapas_diferente', titulo: 'Data dos mapas diferente da data do relatório', bloqueia: true }, { codigo: 'informativo', titulo: 'Só informação', bloqueia: false }] }
+  assert.deepEqual(decisoesPendentesExecucaoAutomatica(a, []).map((x) => x.codigo), ['data_mapas_diferente'])
+  assert.equal(pendenciasExecucaoAutomatica(a, true).length, 1)
+  assert.match(pendenciasExecucaoAutomatica(a, true)[0], /Data dos mapas/)
+  assert.equal(pendenciasExecucaoAutomatica(a, true, ['outra']).length, 1)
+  assert.deepEqual(pendenciasExecucaoAutomatica(a, true, ['data_mapas_diferente']), [])
+  assert.ok(pendenciasExecucaoAutomatica(a, false, ['data_mapas_diferente']).length)
 })
 test('JSON v8 associa ao original e não restaura dados ou provas guardadas', () => {
   const hash = 'a'.repeat(64), p = { versao_formato: 8, modo: 'execucao_automatica', pdf_sha256: hash, confirmado: true, analise: { preparado: true } }

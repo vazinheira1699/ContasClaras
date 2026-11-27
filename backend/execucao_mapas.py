@@ -32,6 +32,9 @@ class MapaNCP26(BaseModel):
     entidade: str = Field(min_length=1, max_length=140)
     data_referencia: date
     data_inicial: date | None = None
+    # Data final impressa no mapa quando difere da data do relatório. Só é
+    # aceite na preparação automática, com decisão explícita antes de exportar.
+    data_final_publicada: date | None = None
     paginas: list[int] = Field(min_length=1, max_length=12)
     cabecalhos: list[Fonte] = Field(min_length=1, max_length=12)
     total: LinhaMapa
@@ -70,10 +73,30 @@ def _ler_linha(linhas, indice):
     return valores
 
 
-def ler_mapa_ncp26(textos, tipo, entidade, data_esperada, exigir_saldo=True):
+DATA_MAPA = re.compile(r'Data inicial:\s*(.*?)\s+Final:\s*(\d{2}([/-])\d{2}\3\d{4})')
+
+
+def _data(texto):
+    return datetime.strptime(texto.replace('-', '/'), '%d/%m/%Y').date()
+
+
+def datas_finais_mapa(textos):
+    """Datas finais impressas nas páginas de um mapa, sem as validar."""
+    datas = set()
+    for texto in textos.values():
+        m = DATA_MAPA.search(texto)
+        if m:
+            try: datas.add(_data(m.group(2)))
+            except ValueError: pass
+    return datas
+
+
+def ler_mapa_ncp26(textos, tipo, entidade, data_esperada, exigir_saldo=True, data_mapa=None):
+    """data_mapa: data final diferente do relatório, aceite apenas para comparar
+    os montantes; fica registada em data_final_publicada."""
     header = RECEITA_HEADER if tipo == 'receitas' else DESPESA_HEADER
     nome = 'Receita' if tipo == 'receitas' else 'Despesa'
-    totais, saldos, cabecalhos, datas_iniciais = [], [], [], []
+    totais, saldos, cabecalhos, datas_iniciais, datas_finais = [], [], [], [], []
     for pagina, texto in textos.items():
         linhas = [l.strip().replace('\u00a0', ' ').replace('\u202f', ' ') for l in texto.splitlines() if l.strip()]
         if not linhas or normalizar(linhas[0]).casefold() != normalizar(entidade).casefold():
@@ -83,20 +106,22 @@ def ler_mapa_ncp26(textos, tipo, entidade, data_esperada, exigir_saldo=True):
             raise HTTPException(422, f'A página {pagina} não identifica o mapa detalhado NCP26 de {tipo}.')
         if not re.search(r'Classificação Inicial:\s*0000000000\s+Final:\s*9999999999', texto):
             raise HTTPException(422, f'O mapa da página {pagina} não abrange toda a classificação. Não compare um subtotal com o resumo global.')
-        marcador = re.search(r'Data inicial:\s*(.*?)\s+Final:\s*(\d{2}/\d{2}/\d{4})', texto)
+        # Datas com barras (31/08/2026) ou hífenes (31-10-2025).
+        marcador = DATA_MAPA.search(texto)
         if not marcador:
             raise HTTPException(422, f'Não foi encontrada a data final do mapa na página {pagina}.')
         try:
-            fim = datetime.strptime(marcador.group(2), '%d/%m/%Y').date()
+            fim = _data(marcador.group(2))
             inicio_str = marcador.group(1).strip()
-            if not re.fullmatch(r'\d{2}/\d{2}/\d{4}|/\s*/', inicio_str):
+            if not re.fullmatch(r'\d{2}([/-])\d{2}\1\d{4}|/\s*/|-\s*-', inicio_str):
                 raise ValueError('Data inicial não reconhecida')
-            inicio = datetime.strptime(inicio_str, '%d/%m/%Y').date() if re.fullmatch(r'\d{2}/\d{2}/\d{4}', inicio_str) else None
+            inicio = _data(inicio_str) if re.fullmatch(r'\d{2}([/-])\d{2}\1\d{4}', inicio_str) else None
         except ValueError:
             raise HTTPException(422, f'Data inválida no mapa da página {pagina}.')
         ano = re.search(r'Ano:\s*(\d{4})', texto)
-        if fim != data_esperada or not ano or int(ano.group(1)) != fim.year:
+        if fim not in (data_esperada, data_mapa) or not ano or int(ano.group(1)) != fim.year:
             raise HTTPException(422, f'O período da página {pagina} difere da data revista no resumo.')
+        datas_finais.append(fim)
         if inicio is not None and inicio > fim:
             raise HTTPException(422, 'A data inicial do mapa é posterior à data final.')
         datas_iniciais.append(inicio)
@@ -126,15 +151,20 @@ def ler_mapa_ncp26(textos, tipo, entidade, data_esperada, exigir_saldo=True):
             (saldos if linha == '1600000000' else totais).append(registro)
     if len(set(datas_iniciais)) != 1:
         raise HTTPException(422, 'As páginas do mesmo mapa não indicam a mesma data inicial.')
+    if len(set(datas_finais)) != 1:
+        raise HTTPException(422, 'As páginas do mesmo mapa não indicam a mesma data final.')
     if len(totais) != 1:
         raise HTTPException(422, f'O mapa de {tipo} deve ter um único Total com as 13 colunas. Inclua a página final do mapa e evite juntar mapas diferentes.')
     if tipo == 'receitas' and (len(saldos) > 1 or (exigir_saldo and len(saldos) != 1)):
         raise HTTPException(422, 'Falta uma linha inequívoca de saldo anterior no mapa de receitas. A ausência não foi tratada como zero.')
     return MapaNCP26(tipo=tipo, entidade=entidade, data_referencia=data_esperada, data_inicial=datas_iniciais[0],
+                    data_final_publicada=datas_finais[0] if datas_finais[0] != data_esperada else None,
                     paginas=list(textos), cabecalhos=cabecalhos, total=totais[0], saldo_anterior=saldos[0] if saldos else None)
 
 
-def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None):
+def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None, aceitar_data_mapa=False):
+    """aceitar_data_mapa: só a preparação automática, que exige uma decisão
+    explícita antes de exportar, compara mapas com outra data final."""
     integrado = resumo.dados.saldo_integrado_receita
     rotulos = rotulos_execucao(resumo.dados)
     if mapas.assinatura_resumo != assinatura_resumo(resumo):
@@ -143,6 +173,12 @@ def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None):
         raise HTTPException(400, 'A conferência dos mapas pertence a outro PDF.')
     if mapas.receitas.data_inicial and mapas.despesas.data_inicial and mapas.receitas.data_inicial != mapas.despesas.data_inicial:
         raise HTTPException(400, 'Receitas e despesas indicam datas iniciais diferentes.')
+    publicadas = {mapas.receitas.data_final_publicada, mapas.despesas.data_final_publicada}
+    if publicadas != {None}:
+        if not aceitar_data_mapa:
+            raise HTTPException(400, 'Os mapas indicam uma data final diferente da data do relatório. Utilize a preparação automática para rever e confirmar essa diferença.')
+        if len(publicadas) != 1:
+            raise HTTPException(400, 'Receitas e despesas indicam datas finais diferentes.')
     for tipo in ('receitas', 'despesas'):
         mapa = getattr(mapas, tipo)
         if mapa.tipo != tipo or mapa.entidade != resumo.dados.entidade or mapa.data_referencia != resumo.dados.data_referencia:
@@ -163,10 +199,12 @@ def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None):
         textos = {f.pagina: f.excerto for f in mapa.cabecalhos}
         for linha in [mapa.total] + ([mapa.saldo_anterior] if mapa.saldo_anterior else []):
             textos[linha.fonte.pagina] += '\n' + linha.fonte.excerto
-        revisto = ler_mapa_ncp26(textos, tipo, mapa.entidade, mapa.data_referencia, exigir_saldo=integrado)
+        revisto = ler_mapa_ncp26(textos, tipo, mapa.entidade, mapa.data_referencia, exigir_saldo=integrado,
+                                 data_mapa=mapa.data_final_publicada)
         saldo_revisto = revisto.saldo_anterior.colunas if revisto.saldo_anterior else None
         saldo_guardado = mapa.saldo_anterior.colunas if mapa.saldo_anterior else None
-        if revisto.data_inicial != mapa.data_inicial or revisto.total.colunas != mapa.total.colunas or (tipo == 'receitas' and saldo_revisto != saldo_guardado):
+        if (revisto.data_inicial != mapa.data_inicial or revisto.data_final_publicada != mapa.data_final_publicada
+                or revisto.total.colunas != mapa.total.colunas or (tipo == 'receitas' and saldo_revisto != saldo_guardado)):
             raise HTTPException(400, 'As colunas ou o período guardados diferem das fontes do mapa.')
     r = [converter(v, 'Coluna do mapa de receitas') for v in mapas.receitas.total.colunas]
     d = [converter(v, 'Coluna do mapa de despesas') for v in mapas.despesas.total.colunas]
@@ -238,6 +276,10 @@ def comparar_mapas(resumo, mapas, converter, formatar, pdf_sha256=None):
     observacoes = ['Conferência dos totais publicados em mapas NCP26. A coincidência dos montantes não substitui a revisão das colunas no PDF nem a auditoria das sub-rubricas.']
     if not integrado:
         observacoes.append(f'O saldo anterior é obtido do quadro de resultado, na página {saldo_resultado.fonte.pagina}, e ainda não está integrado nos totais de receita. Não foi inventada uma rubrica 16 nem um total inclusivo no mapa; o saldo anterior não foi conferido com o mapa de receitas.')
+    if mapas.receitas.data_final_publicada:
+        observacoes.append(f'Os mapas indicam o período até {mapas.receitas.data_final_publicada.strftime("%d/%m/%Y")}, '
+                           f'diferente da data do relatório ({resumo.dados.data_referencia.strftime("%d/%m/%Y")}). '
+                           'Os montantes foram comparados com o resumo; a correspondência entre as duas datas exige confirmação na fonte.')
     if mapas.receitas.data_inicial is None or mapas.despesas.data_inicial is None:
         observacoes.append('A data inicial não está preenchida em pelo menos um mapa. Foi confirmada a data final indicada no documento, sem inventar uma data de início.')
     for t in taxas:

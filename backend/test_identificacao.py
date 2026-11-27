@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from identificacao import identificar_documento, normalizar, avisos_nome_documento
-from test_execucao import post
+from test_execucao import e_referencia_sousel, post
 
 PASTA = Path(__file__).resolve().parents[1] / 'documentos-teste'
 
@@ -112,7 +112,7 @@ class TestIdentificacao(unittest.TestCase):
     def test_dois_pdfs_reais_e_contrato_ler_pdf(self):
         encontrados = 0
         for caminho in PASTA.glob('*.pdf'):
-            if not (caminho.name.startswith('RF 31-08-2026') or normalizar(caminho.stem) == 'orc inicial'): continue
+            if not ((caminho.name.startswith('RF 31-08-2026') and e_referencia_sousel(caminho)) or normalizar(caminho.stem) == 'orc inicial'): continue
             encontrados += 1
             resposta = asyncio.run(post('/ler-pdf', files={'ficheiro': (caminho.name, caminho.read_bytes(), 'application/pdf')}))
             self.assertEqual(resposta.status_code, 200)

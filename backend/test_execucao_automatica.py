@@ -15,7 +15,7 @@ from execucao_mapas import RECEITA_HEADER, DESPESA_HEADER
 from identificacao import identificar_documento
 from leitura_pdf import CACHE, ler_documento
 from main import app, converter_montante, formatar_decimal
-from test_execucao import post
+from test_execucao import e_referencia_sousel, post
 
 VALIDAR=next(r.endpoint for r in app.routes if r.path=='/validar-execucao')
 
@@ -131,7 +131,7 @@ class TestExecucaoAutomatica(unittest.TestCase):
         self.assertEqual(asyncio.run(post('/gerar-execucao-automatica',files=args,data={'revisao':json.dumps(p)})).status_code,409)
 
     def test_sousel_real_reproduz_resumo_capitulos_e_bases_das_taxas(self):
-        f=next((p for p in (Path(__file__).resolve().parents[1]/'documentos-teste').glob('*.pdf') if p.name.startswith('RF 31-08-2026')),None)
+        f=next((p for p in (Path(__file__).resolve().parents[1]/'documentos-teste').glob('*.pdf') if p.name.startswith('RF 31-08-2026') and e_referencia_sousel(p)),None)
         if not f:self.skipTest('PDF privado indisponível')
         a=analisar(ler_documento(f.read_bytes(),f.name));self.assertTrue(a['preparado'],a['pendencias'])
         self.assertEqual(a['resumo']['dados']['campos']['saldo_execucao']['valor'],'96 015,36')

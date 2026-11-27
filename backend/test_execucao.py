@@ -187,10 +187,17 @@ class TestExecucao(unittest.TestCase):
                 self.assertIn(f'PÁGINA FÍSICA {p}', chamada.call_args.kwargs['json']['messages'][1]['content'])
 
     def test_pdf_real_se_disponivel(self):
-        ficheiros = list((Path(__file__).parent.parent / 'documentos-teste').glob('RF 31-08-2026*.pdf'))
+        ficheiros = [f for f in (Path(__file__).parent.parent / 'documentos-teste').glob('RF 31-08-2026*.pdf') if e_referencia_sousel(f)]
         if not ficheiros: self.skipTest('PDF privado não disponível')
         with pymupdf.open(ficheiros[0]) as d:
             conferir_fontes(ResumoExecucao.model_validate(resumo()), {p: d[p-1].get_text() for p in PAGINAS})
+
+
+def e_referencia_sousel(caminho):
+    """O PDF de referência destes testes identifica-se pelo conteúdo: outros
+    relatórios podem ter o mesmo nome de ficheiro (por exemplo, RF 31-08-2026)."""
+    with pymupdf.open(caminho) as d:
+        return len(d) > 0 and 'Freguesia de Sousel' in d[0].get_text()
 
 
 if __name__ == '__main__':

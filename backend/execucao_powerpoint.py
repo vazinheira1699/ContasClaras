@@ -26,7 +26,7 @@ from leitura_pdf import exigir_leitura
 from powerpoint_estilo import painel, TURQUESA, CORAL, AZUL, AMARELO, VERDE
 
 
-def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo, tema=None):
+def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo, tema=None, aceitar_data_mapa=False):
     if not pedido.confirmado:
         raise HTTPException(400, 'Confirme a revisão dos valores, colunas, período e fontes antes de exportar.')
     calculos = validar_resumo(pedido)
@@ -36,7 +36,7 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo, t
     if pedido.mapas_solicitados or pedido.mapas is not None:
         if pedido.mapas is None or pedido.pdf_sha256 is None:
             raise HTTPException(400, 'Volte a conferir os mapas detalhados antes de exportar, ou retire explicitamente essa conferência.')
-        conferencia_mapas = comparar_mapas(pedido, pedido.mapas, converter, formatar, pedido.pdf_sha256)
+        conferencia_mapas = comparar_mapas(pedido, pedido.mapas, converter, formatar, pedido.pdf_sha256, aceitar_data_mapa)
         if not conferencia_mapas['coincide']:
             raise HTTPException(400, 'Existem diferenças entre os mapas detalhados e o resumo. Reveja-as antes de exportar.')
     if (pedido.receitas is None) != (pedido.despesas is None):
@@ -218,7 +218,9 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo, t
     if conferencia_mapas:
         notas = ['Conferência adicional dos mapas detalhados — totais coincidentes.']
         for mapa in (pedido.mapas.receitas, pedido.mapas.despesas):
-            notas.append(f'{mapa.tipo}: páginas {", ".join(map(str, mapa.paginas))}; data final {mapa.data_referencia}; data inicial {mapa.data_inicial or "não preenchida"}.')
+            final = (f'data final publicada no mapa {mapa.data_final_publicada}, diferente da data do relatório {mapa.data_referencia} '
+                     '(correspondência confirmada pelo utilizador antes de exportar)') if mapa.data_final_publicada else f'data final {mapa.data_referencia}'
+            notas.append(f'{mapa.tipo}: páginas {", ".join(map(str, mapa.paginas))}; {final}; data inicial {mapa.data_inicial or "não preenchida"}.')
             for fonte in mapa.cabecalhos + [mapa.total.fonte] + ([mapa.saldo_anterior.fonte] if mapa.saldo_anterior else []):
                 notas.append(f'Página {fonte.pagina}:\n{fonte.excerto}')
         for v in conferencia_mapas['verificacoes']:
@@ -234,6 +236,8 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo, t
     painel(sl, .65, 1.40, 12.1, 3.90)
     texto(sl, '\n'.join(f'{rotulos[c]} — página {d.campos[c].fonte.pagina}' for c in rotulos), 1.0, 1.72, 11.4, 3.15, 17)
     estado_mapas = 'Totais dos mapas conferidos; taxas e bases nas notas.' if conferencia_mapas else 'Mapas detalhados não conferidos.'
+    if conferencia_mapas and pedido.mapas.receitas.data_final_publicada:
+        estado_mapas = f'Mapas até {pedido.mapas.receitas.data_final_publicada.strftime("%d/%m/%Y")} conferidos; data confirmada.'
     contexto_saldo = ('Período parcial. Saldo anterior separado da receita do período.' if d.saldo_integrado_receita else
                       'Saldo anterior apurado no resultado; não integrado nos totais de receita.')
     texto(sl, contexto_saldo + '\n' + estado_mapas + ' Fontes e cálculos completos nas notas.', .65, 5.45, 12, 1, 19)

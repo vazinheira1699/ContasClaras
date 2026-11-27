@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from execucao import Campo, Fonte, PedidoExecucao, ROTULOS, conferir_fontes
 from execucao_categorias import (GrupoExecucao, PedidoApresentacaoExecucao,
                                 conferir_extracao_capitulos, validar_capitulos)
-from execucao_mapas import MapasExecucao, assinatura_resumo, comparar_mapas, ler_mapa_ncp26
+from execucao_mapas import MapasExecucao, assinatura_resumo, comparar_mapas, datas_finais_mapa, ler_mapa_ncp26
 from identificacao import normalizar, referencia_data
 from leitura_pdf import exigir_leitura
 from orcamento_automatico import conferir_revisao
@@ -130,11 +130,53 @@ def ler_tabela(pagina, tipo, converter, formatar):
     return resultado
 
 
+ALERTA_DATA_MAPAS='data_mapas_diferente'
+PENDENCIA_MAPAS='Os mapas detalhados não coincidem com o resumo. A conferência não foi retirada automaticamente.'
+
+
+def data_mapas_divergente(textos_mapas, data_relatorio):
+    """Data final comum aos dois mapas quando difere da do relatório.
+
+    Só no mesmo ano. Datas diferentes entre páginas ou entre mapas não são
+    tratadas aqui: a leitura do mapa recusa-as com a mensagem habitual.
+    """
+    datas=set().union(*(datas_finais_mapa(t) for t in textos_mapas.values()))
+    if len(datas)!=1:return None
+    (data,)=datas
+    return data if data!=data_relatorio and data.year==data_relatorio.year else None
+
+
+def pendencia_mapas(data_mapa, data_relatorio):
+    if not data_mapa:return PENDENCIA_MAPAS
+    return (f'Os mapas detalhados indicam o período até {data_mapa.strftime("%d/%m/%Y")}, diferente do relatório '
+            f'({data_relatorio.strftime("%d/%m/%Y")}), e os totais não coincidem com o resumo. A conferência não foi retirada automaticamente.')
+
+
+def alerta_data_mapas(mapas, h):
+    relatorio=mapas.receitas.data_referencia.strftime('%d/%m/%Y')
+    publicada=mapas.receitas.data_final_publicada.strftime('%d/%m/%Y')
+    fontes=[h['fonte_data']]
+    for mapa in (mapas.receitas,mapas.despesas):
+        c=mapa.cabecalhos[0];linha=next((l.strip() for l in c.excerto.splitlines() if l.strip().startswith('Data inicial')),None)
+        if linha:fontes.append(fonte(c.pagina,linha))
+    return {'codigo':ALERTA_DATA_MAPAS,'titulo':'Data dos mapas diferente da data do relatório',
+            'mensagem':(f'O relatório apresenta a situação a {relatorio}, mas os mapas detalhados NCP26 indicam o período até {publicada}. '
+                        'Todos os totais dos mapas coincidem com o resumo. Confirme no PDF que as duas datas se referem à mesma situação financeira. '
+                        f'A apresentação usa a data do relatório e indica nas notas a data dos mapas.'),
+            'bloqueia':True,
+            'decisao':f'Confirmo que os mapas, com data final {publicada}, correspondem à situação a {relatorio} apresentada no relatório.',
+            'fontes':fontes}
+
+
 def analisar_execucao(documento, converter, formatar, validar_resumo):
     pendencias=[];alertas=[];resumo=None;categorias={};validacao=None;conferencia=None
     try:
         if documento['identificacao']['tipos']!=['execucao']:raise ValueError('O documento não identifica exclusivamente uma execução orçamental.')
-        referencias=[r for r in documento['identificacao']['referencias'] if r['tipo']=='data_execucao']
+        # A data dos mapas NCP26 é conferida com o resumo na conferência dos
+        # mapas; aqui só contam as referências do relatório.
+        secoes=documento['identificacao']['secoes']
+        paginas_mapas={n for k in ('execucao_mapa_receitas','execucao_mapa_despesas') for c in secoes[k] for n in c['paginas']}
+        referencias=[r for r in documento['identificacao']['referencias'] if r['tipo']=='data_execucao' and r['fonte']['pagina'] not in paginas_mapas]
         if len(referencias)!=1:raise ValueError('Há mais de um período ou falta uma referência inequívoca de execução.')
         ps=selecao(documento,'execucao_resumo',8)
         h=conferir_cabecalhos(documento,ps)
@@ -207,15 +249,19 @@ def analisar_execucao(documento, converter, formatar, validar_resumo):
         candidatos=documento['identificacao']['secoes']
         if candidatos['execucao_mapa_receitas'] or candidatos['execucao_mapa_despesas']:
             try:
-                mapas={}
+                mapas={};textos_mapas={}
                 for tipo in ('receitas','despesas'):
                     ns=selecao(documento,'execucao_mapa_'+tipo,12)
-                    mapas[tipo]=ler_mapa_ncp26({n:documento['paginas'][n-1]['texto'] for n in ns},tipo,h['entidade'],resumo.dados.data_referencia,
-                        exigir_saldo=resumo.dados.saldo_integrado_receita)
+                    textos_mapas[tipo]={n:documento['paginas'][n-1]['texto'] for n in ns}
+                data_mapa=data_mapas_divergente(textos_mapas,resumo.dados.data_referencia)
+                for tipo in ('receitas','despesas'):
+                    mapas[tipo]=ler_mapa_ncp26(textos_mapas[tipo],tipo,h['entidade'],resumo.dados.data_referencia,
+                        exigir_saldo=resumo.dados.saldo_integrado_receita,data_mapa=data_mapa)
                 m=MapasExecucao(pdf_sha256=documento['pdf_sha256'],assinatura_resumo=assinatura_resumo(resumo),**mapas)
-                v=comparar_mapas(resumo,m,converter,formatar,documento['pdf_sha256'])
+                v=comparar_mapas(resumo,m,converter,formatar,documento['pdf_sha256'],aceitar_data_mapa=True)
                 conferencia={'mapas':m.model_dump(mode='json'),'resultado':v}
-                if not v['coincide']:pendencias.append('Os mapas detalhados não coincidem com o resumo. A conferência não foi retirada automaticamente.')
+                if not v['coincide']:pendencias.append(pendencia_mapas(data_mapa,resumo.dados.data_referencia))
+                elif data_mapa:alertas.append(alerta_data_mapas(m,h))
             except (HTTPException,ValueError,ValidationError) as e:
                 pendencias.append('Conferência dos mapas por resolver: '+(str(e.detail) if isinstance(e,HTTPException) else str(e)))
         else:
@@ -262,7 +308,7 @@ def aplicar_edicao(documento, original, edicao, converter, formatar, validar_res
         'As somas dos capítulos de despesas não coincidem com o resumo.',
         'Os mapas detalhados não coincidem com o resumo. A conferência não foi retirada automaticamente.',
     }
-    a['pendencias'] = [p for p in a['pendencias'] if p not in recalculadas]
+    a['pendencias'] = [p for p in a['pendencias'] if p not in recalculadas and not p.startswith('Os mapas detalhados indicam o período até')]
     if not a['validacao']['coincide']:
         a['pendencias'].append('Os totais ou o saldo de execução não coincidem. Reveja os valores editados.')
     for tipo in ('receitas', 'despesas'):
@@ -288,9 +334,15 @@ def aplicar_edicao(documento, original, edicao, converter, formatar, validar_res
         # de ser válida após editar; associar e comparar de novo com este resumo.
         mapas = MapasExecucao.model_validate(a['conferencia_mapas']['mapas'])
         mapas.assinatura_resumo = assinatura_resumo(resumo)
-        v = comparar_mapas(resumo, mapas, converter, formatar, documento['pdf_sha256'])
+        v = comparar_mapas(resumo, mapas, converter, formatar, documento['pdf_sha256'], aceitar_data_mapa=True)
         a['conferencia_mapas'] = {'mapas': mapas.model_dump(mode='json'), 'resultado': v}
-        if not v['coincide']: a['pendencias'].append('Os mapas detalhados não coincidem com os valores editados. A conferência continua obrigatória.')
+        # O alerta da data afirma que os totais coincidem: refazê-lo a partir
+        # desta comparação, nunca o herdar da análise anterior.
+        a['alertas'] = [x for x in a['alertas'] if x['codigo'] != ALERTA_DATA_MAPAS]
+        if not v['coincide']:
+            a['pendencias'].append('Os mapas detalhados não coincidem com os valores editados. A conferência continua obrigatória.')
+        elif mapas.receitas.data_final_publicada:
+            a['alertas'].append(alerta_data_mapas(mapas, {'fonte_data': resumo.dados.fonte_data.model_dump()}))
     a['alteracoes'] = alteracoes
     a['assinatura_origem'] = original['assinatura']
     a['preparado'] = not a['pendencias']
@@ -340,6 +392,6 @@ def criar_rotas_execucao_auto(app,ler_pdf,converter,formatar,validar_resumo):
             confirmado=True,animacoes=p.get('animacoes') is not False,mapas_solicitados=conf is not None,mapas=conf['mapas'] if conf else None,pdf_sha256=a['pdf_sha256'])
         tema=await tema_do_pedido(estilo,ficheiro)
         from execucao_powerpoint import construir_powerpoint_execucao
-        return Response(construir_powerpoint_execucao(pedido,converter,formatar,validar_resumo,tema),
+        return Response(construir_powerpoint_execucao(pedido,converter,formatar,validar_resumo,tema,aceitar_data_mapa=True),
             media_type='application/vnd.openxmlformats-officedocument.presentationml.presentation',headers={'Cache-Control':'no-store',
             'Content-Disposition':f'attachment; filename="ContasClaras-execucao-{pedido.dados.data_referencia}.pptx"'})

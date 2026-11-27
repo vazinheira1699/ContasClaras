@@ -49,8 +49,9 @@ def referencia_data(linhas):
     for linha in linhas[:8]:
         t = normalizar(linha)
         if ncp26 and t.startswith('data inicial:'):
-            m = re.search(r'final:\s*(\d{2})/(\d{2})/(\d{4})\b', t)
-            partes = (int(m[3]), int(m[2]), int(m[1])) if m else None
+            # Alguns programas escrevem 31/10/2025, outros 31-10-2025.
+            m = re.search(r'final:\s*(\d{2})([/-])(\d{2})\2(\d{4})\b', t)
+            partes = (int(m[4]), int(m[3]), int(m[1])) if m else None
         elif t.startswith('situacao financeira') or (capa and re.fullmatch(data_extenso, t)):
             m = re.search(data_extenso, t)
             partes = (int(m[3]), MESES.index(m[2])+1, int(m[1])) if m else None
@@ -79,18 +80,25 @@ def agrupar(registos):
     return grupos
 
 
-def agrupar_resumos(registos, pontes):
-    """Admite apenas continuação narrativa da receita entre as duas tabelas.
+PONTES = {('receitas', 'despesas'): 'prosa_receita', ('despesas', 'saldo'): 'classificacao_funcional'}
 
-    As páginas de prosa comprovadas não entram na seleção financeira. Páginas
+
+def agrupar_resumos(registos, pontes):
+    """Admite só dois tipos de páginas intermédias reconhecidas:
+
+    - continuação narrativa da receita entre as tabelas de receitas e despesas;
+    - a página «Execução da Despesa segundo a Classificação Funcional» entre a
+      tabela de despesas e o resultado da execução.
+    As páginas intermédias comprovadas não entram na seleção financeira. Páginas
     desconhecidas, outra tabela ou mudança de entidade/período cortam o grupo.
     """
     grupos = []
     for r in registos:
         anterior = grupos[-1][-1] if grupos else None
         intervalo = list(range(anterior['pagina']+1, r['pagina'])) if anterior else []
-        ponte = (anterior and anterior['papel'] == 'receitas' and r['papel'] == 'despesas'
-                 and 1 <= len(intervalo) <= 2 and all(pontes.get(n) == r['ambito'] for n in intervalo))
+        tipo_ponte = PONTES.get((anterior['papel'], r['papel'])) if anterior else None
+        ponte = (tipo_ponte is not None and 1 <= len(intervalo) <= 2
+                 and all(pontes.get(n) == (tipo_ponte, r['ambito']) for n in intervalo))
         if (not anterior or anterior['fim'] or anterior['ambito'] != r['ambito'] or
                 (r['pagina'] != anterior['pagina']+1 and not ponte)):
             grupos.append([])
@@ -108,6 +116,7 @@ def identificar_documento(paginas):
     secoes = {s: [] for s in SECOES}
     entidades, referencias, sem_texto = [], [], []
     resumos, mapas = [], {'receitas': [], 'despesas': []}
+    tabelas = {'receitas': [], 'despesas': []}
     pontes = {}
     anteriores = []
     pagina_anterior = None
@@ -180,9 +189,11 @@ def identificar_documento(paginas):
                 mapas[tipo].append({**registo, 'fonte': fonte(n, '\n'.join(linhas[:5])),
                                     'ambito': (*registo['ambito'], periodo, classificacao), 'fim': total_publicado(linhas)})
         papel = None
-        if tabela and 'previsto receita cobrada saldo' in t and 'total das receitas' in t:
+        # Uma tabela do resumo pode continuar na página seguinte: a primeira
+        # parte tem o cabeçalho e capítulos com código, mas ainda não o total.
+        if tabela and 'previsto receita cobrada saldo' in t and ('total das receitas' in t or codigos):
             papel = 'receitas'
-        elif 'codigo descricao dotacoes despesa paga saldo' in t and 'total das despesas' in t:
+        elif 'codigo descricao dotacoes despesa paga saldo' in t and ('total das despesas' in t or codigos):
             papel = 'despesas'
         elif ('resultado da execucao orcamental' in t and 'saldo de execucao orcamental' in t and
               all(x in t for x in ('saldo ano anterior', 'receitas', 'despesas'))):
@@ -190,18 +201,30 @@ def identificar_documento(paginas):
         if papel:
             resumos.append({**registo, 'papel': papel, 'fim': papel == 'saldo'})
             if papel in ('receitas', 'despesas') and codigos:
-                secoes['execucao_'+papel].append(candidato([registo]))
+                tabelas[papel].append({**registo, 'fim': ('total das '+papel) in t})
         elif (entidade and data and len(normalizadas) > 2 and normalizadas[1].startswith('situacao financeira')
               and normalizadas[2].startswith('no periodo em referencia, a execucao da receita')
               and not any(x in t for x in ('codigo', 'rubrica', 'descricao montante', 'total das receitas', 'total das despesas', 'resultado da execucao', 'demonstracao de execucao'))
               and not any(re.match(r'^\d{2,10}(?:\s|$)', l) and re.search(NUMERO, l) for l in linhas[2:])
               and not codigos):
-            pontes[n] = registo['ambito']
+            pontes[n] = ('prosa_receita', registo['ambito'])
+        elif (entidade and data and len(normalizadas) > 2 and normalizadas[1].startswith('situacao financeira')
+              and normalizadas[2] == 'execucao da despesa segundo a classificacao funcional'
+              # A prosa desta página fala da «execução total das despesas»: só
+              # recusar linhas de total de um quadro, não a expressão no texto.
+              and not any(x in t for x in ('codigo', 'rubrica', 'descricao montante', 'resultado da execucao', 'demonstracao de execucao'))
+              and not any(l.startswith(('total das receitas', 'total das despesas')) for l in normalizadas)
+              and not any(re.match(r'^\d{2,10}(?:\s|$)', l) and re.search(NUMERO, l) for l in linhas[2:])
+              and not codigos):
+            pontes[n] = ('classificacao_funcional', registo['ambito'])
         anteriores = linhas
         pagina_anterior = n
     for g in agrupar_resumos(resumos, pontes):
         if {r['papel'] for r in g} == {'receitas', 'despesas', 'saldo'}:
             secoes['execucao_resumo'].append(candidato(g))
+    for tipo, registos in tabelas.items():
+        for g in agrupar(registos):
+            secoes['execucao_'+tipo].append(candidato(g))
     for tipo, registos in mapas.items():
         for g in agrupar(registos):
             secoes['execucao_mapa_'+tipo].append(candidato(g))

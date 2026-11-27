@@ -1,6 +1,60 @@
 # ContasClaras — contexto para continuar no Codex
 
-Atualizado em 11 de novembro de 2026.
+Atualizado em 20 de novembro de 2026.
+
+## Novos formatos de relatórios de execução — 20 de novembro
+
+Relato do Gabriel: erros na leitura e impossibilidade de chegar ao PowerPoint.
+Os documentos de Samora Correia continuavam a funcionar; o bloqueio vinha de
+relatórios de outras freguesias, com organização diferente. Branch
+`fix/leitura-novos-relatorios`, criada em `feat/estilos-apresentacao` depois de
+guardar os estilos de 11 de novembro num commit próprio.
+
+- **Freguesia de Cano** (`RF 24102025.pdf`, programa FreSoft): o quadro de
+  receitas do resumo começa na página 2 e termina na 3. `identificacao.py` aceita
+  uma página com o cabeçalho e capítulos com código, ainda sem o total, como
+  primeira parte do quadro; páginas consecutivas do mesmo quadro formam uma única
+  seleção (receitas [2, 3]). O mesmo para despesas. Sem a continuação com o total,
+  continua bloqueado.
+- **Datas NCP26 com hífenes** («Final: 31-10-2025»): aceites em
+  `referencia_data` e `ler_mapa_ncp26`, com o mesmo separador nas três partes.
+  Separadores misturados continuam recusados.
+- **Mapas com data final diferente da do relatório** (Cano: relatório a
+  24/10/2025, mapas até 31/10/2025). Decisão do Gabriel: aviso e exportação só
+  depois de confirmar. Na preparação automática, se os dois mapas indicam a mesma
+  data final, no mesmo ano, os montantes são comparados com essa data
+  (`MapaNCP26.data_final_publicada`). Totais coincidentes: alerta bloqueante
+  `data_mapas_diferente` com decisão explícita (exigida por `conferir_revisao`).
+  Totais diferentes: pendência. As datas das páginas dos mapas deixam de contar
+  para o período único do relatório; são conferidas na conferência dos mapas. A
+  apresentação usa a data do relatório; «Fontes e limites» e as notas indicam a
+  data dos mapas e a confirmação. O percurso manual continua a recusar datas
+  diferentes (`comparar_mapas(..., aceitar_data_mapa=False)`). Editar valores
+  refaz o alerta a partir da nova comparação.
+- **Quinta do Conde, maio de 2026** (`RF 31052026.pdf`): a página «Execução da
+  Despesa segundo a Classificação Funcional» fica entre a tabela de despesas e o
+  resultado. Passa a ser uma página intermédia reconhecida (só nessa posição, com
+  esse título, a mesma entidade e data e sem linhas de quadro) e não entra na
+  seleção: resumo [2, 3, 4, 6]. Outras páginas desconhecidas continuam a cortar o
+  resumo. A prosa desta página fala da «execução total das despesas»: só se
+  recusam linhas que comecem por «Total das …».
+- Frontend: `ExecucaoAutomatica.jsx` mostra as decisões como no orçamento, com
+  as fontes; a confirmação final e a exportação ficam bloqueadas até à decisão.
+  `decisoesPendentesExecucaoAutomatica` em `execucaoAutomaticaProjeto.js`.
+- Testes com o PDF privado de Sousel: identificavam-no pelo nome
+  `RF 31-08-2026`, que o novo relatório da Quinta do Conde também tem. Passam a
+  reconhecê-lo pelo conteúdo (`e_referencia_sousel`).
+
+Verificação: 149 testes backend (16 novos em `test_relatorios_novos_formatos.py`;
+os 11 das novas capacidades falham com o código anterior) e 32 JavaScript (1
+novo), lint e build. Os 8 relatórios de execução de `documentos-teste` (Samora
+Correia 2024–2025, Cano, Quinta do Conde maio e agosto de 2026) ficam preparados;
+o Orçamento Inicial 2024 não muda. No Chrome, percurso completo com Cano (decisão
+obrigatória, confirmação bloqueada até à decisão, PowerPoint descarregado) e com
+Quinta do Conde maio (sem decisão). Diapositivos revistos como imagem
+(LibreOffice); não aberto no PowerPoint nativo nesta etapa.
+`Finanças_da_Freguesia_de_Sousel.pdf` é a apresentação de referência do design,
+não um documento de entrada.
 
 ## Estilos da apresentação — 11 de novembro
 
