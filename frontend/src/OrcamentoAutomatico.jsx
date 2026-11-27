@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import BotaoFonte from './BotaoFonte'
+import EstiloApresentacao from './EstiloApresentacao'
+import { estiloParaPedido } from './estiloApresentacaoProjeto'
 import { conferirProjetoOrcamento, decisoesPendentesOrcamento, pendenciasOrcamento } from './orcamentoAutomaticoProjeto'
 
 function guardar(conteudo, nome, tipo) {
@@ -12,7 +14,7 @@ function Fonte({ fonte, titulo }) {
   return <div className="fonte-auto"><BotaoFonte fonte={fonte} titulo={titulo} /><details><summary>Excerto da fonte</summary><pre>{fonte.excerto}</pre></details></div>
 }
 
-export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocupado, setOcupado }) {
+export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocupado, setOcupado, estilo, setEstilo }) {
   const [analise, setAnalise] = useState(null)
   const [confirmado, setConfirmado] = useState(false)
   const [decisoes, setDecisoes] = useState([])
@@ -67,7 +69,7 @@ export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocup
     setOcupado('powerpoint-auto'); setErro('')
     try {
       const form = new FormData(); form.append('ficheiro', ficheiro)
-      form.append('revisao', JSON.stringify({ assinatura: analise.assinatura, confirmado: confirmacaoValida, decisoes, animacoes }))
+      form.append('revisao', JSON.stringify({ assinatura: analise.assinatura, confirmado: confirmacaoValida, decisoes, animacoes, estilo: estiloParaPedido(estilo) }))
       const r = await fetch('/api/gerar-orcamento-automatico', { method: 'POST', body: form })
       if (!r.ok) {
         const d = await r.json().catch(() => null)
@@ -146,11 +148,12 @@ export default function OrcamentoAutomatico({ documento, ficheiro, hashPdf, ocup
         </article>)}
       </fieldset>}
       <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado || !analise.preparado || decisoesPendentes.length > 0} checked={confirmacaoValida} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no PDF os valores, capítulos, anos, fontes e decisões indicadas.</label>
+      <EstiloApresentacao estilo={estilo} setEstilo={setEstilo} ficheiro={ficheiro} hash={hashPdf} desativado={bloqueado} />
       <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves na apresentação</label>
       {ps.length > 0 && <div role="status" className="pendencias-orcamento"><p>Para disponibilizar a geração da apresentação:</p><ul>{ps.map((p, i) => <li key={i}>{p}</li>)}</ul>{decisoesPendentes.length > 0 && <a href="#decisoes-orcamento">Resolver as decisões em falta ↑</a>}</div>}
       <button disabled={bloqueado || ps.length > 0} onClick={exportar}>{ocupado === 'powerpoint-auto' ? 'A conferir a fonte e a gerar…' : 'Gerar PowerPoint revisto'}</button>
       </div>
-      <p>A fonte é novamente conferida no servidor. O PowerPoint mantém o tema visual, gráficos e tabelas editáveis; a comparação só é incluída quando foi confirmada nas fontes.</p>
+      <p>A fonte é novamente conferida no servidor. O PowerPoint usa o estilo escolhido, com gráficos e tabelas editáveis; a comparação só é incluída quando foi confirmada nas fontes.</p>
     </>}
   </section>
 }

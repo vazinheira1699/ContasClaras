@@ -7,6 +7,8 @@ import { SugestoesPaginas } from './IdentificacaoDocumento'
 import { paginasSugeridas, paginaAutomatica } from './identificacaoProjeto'
 import { rotulosExecucao, conferirProjetoExecucao, conferirCategoriasExecucao, conferirEstadoMapas, pendenciasExportacaoExecucao } from './execucaoProjeto'
 import BotaoFonte from './BotaoFonte'
+import EstiloApresentacao from './EstiloApresentacao'
+import { estiloParaPedido } from './estiloApresentacaoProjeto'
 
 async function pedido(url, body, multipart = false) {
   const resposta = await fetch(url, {
@@ -26,7 +28,7 @@ function guardar(conteudo, nome) {
 }
 
 
-export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcupado }) {
+export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcupado, estilo, setEstilo }) {
   const [paginas, setPaginas] = useState(() => paginaAutomatica(documento.identificacao, 'execucao_resumo', documento.total_paginas))
   const [resumo, setResumo] = useState(null)
   const [categorias, setCategorias] = useState({ receitas: null, despesas: null })
@@ -168,7 +170,7 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
     if (bloqueado || !confirmado || pendencias.length) return
     setOcupado('execucao-powerpoint'); setErro('')
     try {
-      const revisao = JSON.stringify({ ...resumo, receitas: categorias.receitas, despesas: categorias.despesas, confirmado, animacoes,
+      const revisao = JSON.stringify({ ...resumo, receitas: categorias.receitas, despesas: categorias.despesas, confirmado, animacoes, estilo: estiloParaPedido(estilo),
         mapas_solicitados: mapasSolicitados, mapas: mapas?.mapas ?? null, pdf_sha256: hashPdf })
       const form = new FormData(); form.append('ficheiro', ficheiro); form.append('revisao', revisao)
       const comFonte = resumo.dados.saldo_integrado_receita === false
@@ -243,7 +245,7 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
         alterarPaginas={alterarPaginasMapas} conferir={conferirMapas} erro={erroMapas}
         retirar={() => { setMapas(null); setMapasSolicitados(false); setErroMapas(''); setConfirmado(false) }} />
       <h3>Apresentação de execução</h3>
-      <p>Design da referência: fundo creme, cartões arredondados e gráficos editáveis.</p>
+      <EstiloApresentacao estilo={estilo} setEstilo={setEstilo} ficheiro={ficheiro} hash={hashPdf} desativado={bloqueado} />
       <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves no PowerPoint</label>
       <p>Seis diapositivos editáveis. Pode exportar só os totais; se extrair capítulos, devem estar presentes e verificadas as duas colunas de receitas e despesas.</p>
       <button disabled={bloqueado} onClick={verificarTudo}>

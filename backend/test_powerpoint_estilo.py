@@ -11,11 +11,13 @@ from main import (app, construir_powerpoint, PedidoPowerPoint, converter_montant
 from test_execucao_categorias import pedido_resumo, grupo
 from execucao_categorias import PedidoApresentacaoExecucao
 from execucao_powerpoint import construir_powerpoint_execucao
+from temas import EstiloApresentacao
 
 
 class TestEstiloPowerPoint(unittest.TestCase):
     def test_design_da_referencia_e_conteudo_editavel(self):
-        for prs in self.documentos(False):
+        # O estilo Clássico mantém o design da apresentação de referência.
+        for prs in self.documentos(False, 'classico'):
             self.assertAlmostEqual(prs.slide_width/prs.slide_height, 1376/768, places=5)
             for sl in prs.slides:
                 self.assertEqual(str(sl.background.fill.fore_color.rgb), PAPEL)
@@ -56,15 +58,16 @@ class TestEstiloPowerPoint(unittest.TestCase):
             for sh in prs.slides[4].shapes:
                 self.assertGreaterEqual(sh.top, 0); self.assertLessEqual(sh.top+sh.height, prs.slide_height)
 
-    def documentos(self, animacoes):
+    def documentos(self, animacoes, tema=None):
+        estilo = EstiloApresentacao(tema=tema) if tema else None
         v = next(r.endpoint for r in app.routes if r.path == '/validar-execucao')
-        p = PedidoApresentacaoExecucao(**pedido_resumo().model_dump(), receitas=grupo('receitas'), despesas=grupo('despesas'), confirmado=True, animacoes=animacoes)
+        p = PedidoApresentacaoExecucao(**pedido_resumo().model_dump(), receitas=grupo('receitas'), despesas=grupo('despesas'), confirmado=True, animacoes=animacoes, estilo=estilo)
         e = construir_powerpoint_execucao(p, converter_montante, formatar_decimal, v)
-        p = PedidoPowerPoint(receita_total='865 944,77', despesa_total='865 944,77', orcamento_inicial_anterior='858 922,86', entidade='Quinta do Conde', ano=2026, ano_anterior=2025, tipo_documento='Orçamento Inicial', ficheiro_origem='teste.pdf', pagina_fonte=5, animacoes=animacoes)
+        p = PedidoPowerPoint(receita_total='865 944,77', despesa_total='865 944,77', orcamento_inicial_anterior='858 922,86', entidade='Quinta do Conde', ano=2026, ano_anterior=2025, tipo_documento='Orçamento Inicial', ficheiro_origem='teste.pdf', pagina_fonte=5, animacoes=animacoes, estilo=estilo)
         return [Presentation(BytesIO(e)), Presentation(BytesIO(construir_powerpoint(p)))]
 
     def test_efeitos_apontam_para_objetos_existentes_e_nao_avancam_slide(self):
-        for prs in self.documentos(True):
+        for prs in self.documentos(True) + self.documentos(True, 'classico') + self.documentos(True, 'autarquia'):
             for slide in prs.slides:
                 xml = slide._element
                 ids = {str(s.shape_id) for s in slide.shapes}

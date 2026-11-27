@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, create_model
 from execucao import (Fonte, Montante, PedidoExecucao, normalizar,
                       normalizar_montantes_ia, recuperar_excertos_tabelas, conferir_fontes)
 from execucao_mapas import MapasExecucao
+from temas import EstiloApresentacao
 
 
 class CapituloExecucao(BaseModel):
@@ -53,6 +54,7 @@ class PedidoApresentacaoExecucao(PedidoExecucao):
     mapas_solicitados: bool = False
     mapas: MapasExecucao | None = None
     pdf_sha256: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
+    estilo: EstiloApresentacao | None = None
 
 
 def texto_tabela_capitulos(texto):

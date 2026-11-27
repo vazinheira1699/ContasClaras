@@ -368,6 +368,9 @@ def criar_rotas_balanco_excel(app):
             if 'animacoes' in pedido and type(pedido['animacoes']) is not bool: raise ValueError()
         except (ValueError, TypeError):
             erro('Pedido de revisão do balanço inválido. Selecione uma entidade e confirme a revisão.', 400)
+        from temas import criar_tema, ler_estilo
+        # Sem PDF não há logótipo: usam-se as cores indicadas ou o estilo neutro.
+        tema = criar_tema(ler_estilo(pedido.get('estilo')))
         conteudo = await ficheiro.read(MAX_BYTES + 1)
         a = await run_in_threadpool(analisar_balanco_excel, conteudo, ficheiro.filename, entidade)
         if pedido.get('assinatura') != a['assinatura']:
@@ -376,6 +379,6 @@ def criar_rotas_balanco_excel(app):
             erro('O balanço tem dados por resolver. Consulte as fontes e as diferenças.', 422)
         if not pedido['confirmado']: erro('Confirme a revisão dos valores, entidade, período e fontes no XLSX.', 400)
         from balanco_powerpoint import construir_apresentacao_balanco
-        pptx = await run_in_threadpool(construir_apresentacao_balanco, a, pedido.get('animacoes', True))
+        pptx = await run_in_threadpool(construir_apresentacao_balanco, a, pedido.get('animacoes', True), tema)
         return Response(pptx, media_type='application/vnd.openxmlformats-officedocument.presentationml.presentation',
                         headers={'Cache-Control': 'no-store', 'Content-Disposition': f'attachment; filename="ContasClaras-balanco-{a["ano"]}-{entidade}.pptx"'})

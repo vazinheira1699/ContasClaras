@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { conferirProjetoBalanco, prepararBalancoExcel } from './documentoEntrada'
+import EstiloApresentacao from './EstiloApresentacao'
+import { estiloParaPedido } from './estiloApresentacaoProjeto'
 
 function FonteCelula({ fonte }) {
   return fonte && <details className="fonte-celula"><summary>{fonte.folha} · {fonte.celula}</summary><pre>{fonte.excerto}</pre><p>Referência no livro Excel original.</p></details>
@@ -10,7 +12,7 @@ function guardar(conteudo, nome, tipo) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export default function BalancoExcel({ inicial, ficheiro, hash, ocupado, setOcupado }) {
+export default function BalancoExcel({ inicial, ficheiro, hash, ocupado, setOcupado, estilo, setEstilo }) {
   const [analise, setAnalise] = useState(inicial)
   const [entidade, setEntidade] = useState(inicial.balanco?.entidade.id ?? '')
   const [pesquisa, setPesquisa] = useState('')
@@ -46,7 +48,7 @@ export default function BalancoExcel({ inicial, ficheiro, hash, ocupado, setOcup
     setOcupado('balanco-powerpoint'); setErro('')
     try {
       const form = new FormData(); form.append('ficheiro', ficheiro)
-      form.append('revisao', JSON.stringify({ entidade, assinatura: analise.assinatura, confirmado, animacoes }))
+      form.append('revisao', JSON.stringify({ entidade, assinatura: analise.assinatura, confirmado, animacoes, estilo: estiloParaPedido(estilo) }))
       const r = await fetch('/api/gerar-balanco-excel', { method: 'POST', body: form })
       if (!r.ok) { const d = await r.json().catch(() => null); throw new Error(typeof d?.detail === 'string' ? d.detail : 'Não foi possível gerar a apresentação do balanço.') }
       guardar(await r.blob(), `ContasClaras-balanco-${analise.ano}-${entidade}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
@@ -77,6 +79,7 @@ export default function BalancoExcel({ inicial, ficheiro, hash, ocupado, setOcup
       <div id="apresentacao" className="acoes-apresentacao"><p className="sobretitulo">03 / APRESENTAÇÃO</p><h3>Confirmar o balanço selecionado.</h3>
         <button disabled={bloqueado} onClick={() => guardar(JSON.stringify({ versao_formato: 10, modo: 'balanco_excel', sha256: hash, entidade, analise, guardado_em: new Date().toISOString() }, null, 2), 'contasclaras-balanco.json', 'application/json')}>Guardar projeto de balanço</button>
         <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado || !analise.preparado || !b.coincide} checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no Excel a entidade, o período, os valores e as células de origem. A unidade monetária não foi confirmada automaticamente.</label>
+        <EstiloApresentacao estilo={estilo} setEstilo={setEstilo} ficheiro={ficheiro} hash={hash} desativado={bloqueado} />
         <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves na apresentação</label>
         {!confirmado && <p role="status">Confirme a revisão do balanço antes de gerar.</p>}
         <button disabled={bloqueado || !confirmado || !analise.preparado || !b.coincide} onClick={exportar}>{ocupado === 'balanco-powerpoint' ? 'A conferir e a gerar…' : 'Gerar PowerPoint do balanço revisto'}</button>

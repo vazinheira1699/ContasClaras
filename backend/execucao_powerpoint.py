@@ -26,7 +26,7 @@ from leitura_pdf import exigir_leitura
 from powerpoint_estilo import painel, TURQUESA, CORAL, AZUL, AMARELO, VERDE
 
 
-def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
+def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo, tema=None):
     if not pedido.confirmado:
         raise HTTPException(400, 'Confirme a revisão dos valores, colunas, período e fontes antes de exportar.')
     calculos = validar_resumo(pedido)
@@ -238,14 +238,17 @@ def construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo):
                       'Saldo anterior apurado no resultado; não integrado nos totais de receita.')
     texto(sl, contexto_saldo + '\n' + estado_mapas + ' Fontes e cálculos completos nas notas.', .65, 5.45, 12, 1, 19)
     from powerpoint_estilo import aplicar_estilo_visual
-    aplicar_estilo_visual(prs, pedido.animacoes)
+    if tema is None:
+        from temas import criar_tema
+        tema = criar_tema(pedido.estilo)
+    aplicar_estilo_visual(prs, pedido.animacoes, tema)
     saida = BytesIO(); prs.save(saida)
     return saida.getvalue()
 
 
 def criar_rota_powerpoint(app, converter, formatar, validar_resumo, ler_pdf):
-    def resposta(pedido):
-        return Response(construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo),
+    def resposta(pedido, tema=None):
+        return Response(construir_powerpoint_execucao(pedido, converter, formatar, validar_resumo, tema),
             media_type='application/vnd.openxmlformats-officedocument.presentationml.presentation',
             headers={'Content-Disposition': f'attachment; filename="ContasClaras-execucao-{pedido.dados.data_referencia}.pptx"',
                      'Cache-Control': 'no-store'})
@@ -321,4 +324,5 @@ def criar_rota_powerpoint(app, converter, formatar, validar_resumo, ler_pdf):
                                             exigir_saldo=pedido.dados.saldo_integrado_receita)
             pedido.mapas = MapasExecucao(pdf_sha256=documento['pdf_sha256'], assinatura_resumo=assinatura_resumo(pedido), **grupos)
             pedido.mapas_solicitados = True
-        return resposta(pedido)
+        from temas import tema_do_pedido
+        return resposta(pedido, await tema_do_pedido(pedido.estilo, ficheiro))

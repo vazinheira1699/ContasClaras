@@ -1,6 +1,50 @@
 # ContasClaras — contexto para continuar no Codex
 
-Atualizado em 8 de novembro de 2026.
+Atualizado em 11 de novembro de 2026.
+
+## Estilos da apresentação — 11 de novembro
+
+Pedido do Gabriel: várias opções de estilo para o PowerPoint, com as cores do
+município/freguesia identificado, para apresentar numa assembleia de freguesia
+(design alegre e comunicativo, mas sóbrio). O estilo predefinido deve ser neutro.
+Branch `feat/estilos-apresentacao`, criada em `chore/preparar-instalacao` (`18dfc2c`).
+
+- Três estilos, escolhidos na lista «Estilo da apresentação» junto ao botão de
+  gerar, em todos os percursos (Orçamento e Execução automáticos e manuais,
+  Balanço Excel): **Neutro** (predefinido: ardósia, pedra e areia, sem cores
+  associadas à entidade ou a partidos), **Cores da autarquia** e **Clássico**
+  (o design anterior da referência, sem alterações).
+- `backend/identidade_visual.py` e POST `/identidade-visual`: procura, nas seis
+  primeiras páginas, uma imagem pequena na capa ou no cabeçalho (preferindo a que
+  se repete) e calcula até três cores dominantes, ignorando brancos, pretos e
+  cinzentos. Leitura local, sem serviços externos nem nomes de entidades. Devolve
+  miniatura, cores e página. Heurística: o utilizador vê a imagem e pode mudar,
+  acrescentar ou retirar cores. Nos PDF de Samora Correia encontra o brasão e as
+  cores vermelho, ouro e verde. O XLSX não tem logótipo: a cor é escolhida à mão.
+- `backend/temas.py`: modelo `EstiloApresentacao` (`tema`, `cores` #RRGGBB até
+  três, `logotipo`), validado no servidor (400 se inválido). Ausente = Neutro.
+  A paleta da autarquia suaviza a saturação, trata o ouro para não ficar
+  azeitona, escurece as cores de texto até contraste ≥ 4,5:1 e, quando a cor
+  principal é vermelha, mostra os montantes em cinzento-escuro (vermelho em
+  finanças sugere valores negativos). Sem cores cromáticas usa a paleta neutra.
+- `backend/powerpoint_moderno.py`: Neutro/Autarquia com fundo branco, capa com
+  bloco de cor (brasão num cartão branco, se existir e estiver escolhido),
+  marcador no título, faixa de três cores no rodapé, cartões arredondados,
+  cabeçalhos de tabela na cor principal e gráficos com a paleta do estilo.
+- `painel()` passou a marcar só a posição (`cc-painel`); o estilo desenha-o
+  (bordas da referência no Clássico, cartão nos outros). Os geradores não mudaram
+  o conteúdo: textos, notas, valores de gráficos e tabelas são iguais em todos os
+  estilos (verificado por testes). Nos pedidos com PDF, o logótipo é sempre lido
+  do PDF no servidor; as cores enviadas pelo cliente só alteram a aparência.
+- Frontend: `EstiloApresentacao.jsx` e `estiloApresentacaoProjeto.js`; o estilo fica no
+  estado da `App`, mantém-se ao mudar de documento, mas as cores do documento
+  anterior são limpas. Não é guardado nos projetos JSON (escolhe-se ao exportar).
+
+Verificação: 133 testes backend (11 novos) e 31 JavaScript (3 novos), lint e
+build. Apresentações de orçamento, execução e balanço geradas com os documentos
+reais nos três estilos e revistas como imagem (LibreOffice). No browser, o
+percurso completo com o relatório de 30/09/2025 descarregou os três estilos.
+Não foi aberto no PowerPoint nativo nesta etapa; confirmar antes de integrar.
 
 ## Preparar a instalação para um colega — 8 de novembro
 

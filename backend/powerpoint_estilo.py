@@ -4,12 +4,13 @@ Os efeitos PresentationML seguem a estrutura documentada pela Microsoft:
 https://learn.microsoft.com/en-us/office/open-xml/presentation/working-with-animation
 Textos, gráficos, tabelas e notas mantêm-se objetos editáveis.
 """
-from pptx.dml.color import RGBColor
 from pathlib import Path
 
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.oxml.xmlchemy import OxmlElement
-from pptx.util import Inches, Pt
+from pptx.util import Emu, Inches, Pt
 
 # Paleta e proporção da apresentação de referência (1376 × 768).
 PAPEL = 'F8F5EE'
@@ -38,6 +39,24 @@ def _imagem(slide, nome, x, y, w, h):
 
 
 def painel(slide, x, y, w, h):
+    """Área de destaque sem texto. O aspeto final é dado pelo estilo escolhido.
+
+    Os geradores marcam apenas a posição; aplicar_estilo_visual desenha as
+    bordas da referência (Clássico) ou um cartão arredondado (outros estilos).
+    """
+    shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h))
+    shape.name = 'cc-painel'
+    shape.fill.background(); shape.line.fill.background(); shape.shadow.inherit = False
+    slide.shapes._spTree.remove(shape._element)
+    slide.shapes._spTree.insert(2, shape._element)
+    return shape
+
+
+def _paineis(slide):
+    return [s for s in slide.shapes if s.name == 'cc-painel']
+
+
+def _painel_classico(slide, x, y, w, h):
     """Bordas originais da referência, sem texto, redimensionadas em nove partes."""
     c = min(.52, w/3, h/3)
     partes = [('painel-se',x,y,c,c), ('painel-sd',x+w-c,y,c,c),
@@ -47,6 +66,13 @@ def painel(slide, x, y, w, h):
               ('branco',x+c,y+c,w-2*c,h-2*c)]
     for nome,a,b,cw,ch in partes:
         if cw > 0 and ch > 0: _imagem(slide,nome,a,b,cw,ch)
+
+
+def _materializar_paineis_classicos(slide):
+    for shape in _paineis(slide):
+        x, y, w, h = (Emu(v).inches for v in (shape.left, shape.top, shape.width, shape.height))
+        shape._element.getparent().remove(shape._element)
+        _painel_classico(slide, x, y, w, h)
 
 
 def _fundo(slide, capa):
@@ -217,10 +243,23 @@ def _grafico(shape, numero):
         pass
 
 
-def aplicar_estilo_visual(prs, animacoes=True):
+def aplicar_estilo_visual(prs, animacoes=True, tema=None):
+    """Aplica o estilo escolhido. Sem tema, usa o Neutro (predefinido)."""
+    if tema is None:
+        from temas import tema_neutro
+        tema = tema_neutro()
+    if tema.id == 'classico':
+        _aplicar_classico(prs, animacoes)
+    else:
+        from powerpoint_moderno import aplicar_moderno
+        aplicar_moderno(prs, animacoes, tema)
+
+
+def _aplicar_classico(prs, animacoes=True):
     prs.slide_width = Inches(LARGURA); prs.slide_height = Inches(ALTURA)
     for numero, slide in enumerate(prs.slides):
         capa = numero == 0
+        _materializar_paineis_classicos(slide)
         # Guardar a lista antes de acrescentar os fundos, que não recebem efeitos.
         conteudo = list(slide.shapes)
         slide.background.fill.solid()

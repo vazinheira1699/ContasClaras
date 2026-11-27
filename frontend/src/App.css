@@ -137,6 +137,21 @@ progress { width: 100%; height: 10px; accent-color: var(--verde); }
 .decisoes-orcamento p, .pendencias-orcamento { font-size: .84rem; }
 .pendencias-orcamento { margin-top: 20px; padding: 16px 18px; border: 1px solid #d5c290; border-radius: 10px; background: #fbf3df; }
 .pendencias-orcamento p { color: #75551d; margin-bottom: 8px; }
+.estilo-apresentacao { margin: 22px 0 6px; padding: 18px 20px 6px; background: #fff; border-color: #ccdaca; }
+.estilo-apresentacao legend { font-size: .9rem; }
+.estilo-apresentacao label { font-size: .85rem; }
+.estilo-apresentacao select { margin-top: 6px; max-width: 360px; }
+.estilo-apresentacao .nota-estilo { font-size: .8rem; margin-top: -6px; }
+.identidade-autarquia { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--linha); }
+.identidade-conteudo { display: flex; gap: 18px; align-items: flex-start; }
+.identidade-conteudo img { flex-shrink: 0; width: 84px; height: 84px; object-fit: contain; padding: 8px; background: #fff; border: 1px solid var(--linha); border-radius: 12px; }
+.identidade-conteudo p { font-size: .82rem; }
+.cores-autarquia { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
+.cor-autarquia { display: inline-flex; gap: 8px; align-items: flex-end; }
+.cor-autarquia label { margin-bottom: 8px; font-size: .78rem; }
+.cor-autarquia input[type='color'] { width: 64px; height: 38px; padding: 3px; margin: 6px 0 0; cursor: pointer; }
+.estilo-apresentacao .botao-discreto { margin: 0 0 12px; padding: 6px 12px; font-size: .78rem; color: var(--verde); background: var(--suave); border-color: #d0ded0; }
+.estilo-apresentacao .botao-discreto:not(:disabled):hover { background: #e0ebd9; }
 .confirmacao-execucao { display: flex; gap: 12px; align-items: flex-start; margin-top: 20px; font-size: .87rem; font-weight: 500; }
 .confirmacao-execucao input { flex-shrink: 0; width: 18px; height: 18px; margin: 4px 0 0; }
 .aviso, .erro { padding: 16px 18px; border-radius: 10px; border-left: 3px solid #af803b; background: #fbf3df; color: #75551d; overflow-wrap: anywhere; }

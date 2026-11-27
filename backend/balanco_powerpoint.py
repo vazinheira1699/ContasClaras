@@ -8,7 +8,7 @@ from pptx.util import Inches, Pt
 from powerpoint_estilo import ALTURA, LARGURA, aplicar_estilo_visual
 
 
-def construir_apresentacao_balanco(analise, animacoes=True):
+def construir_apresentacao_balanco(analise, animacoes=True, tema=None):
     balanco = analise.get('balanco')
     if not analise.get('preparado') or not balanco or not balanco.get('coincide'):
         raise HTTPException(422, 'O balanço precisa de dados completos e verificações coincidentes.')
@@ -91,7 +91,7 @@ def construir_apresentacao_balanco(analise, animacoes=True):
               'Unidade monetária não reconhecida automaticamente. Não se presume uma moeda.',
               'Datas de extração, emissão ou atualização não substituem o período financeiro. Os valores não representam receita cobrada ou despesa paga.']
     texto(slide, '\n\n'.join(blocos), .85, 1.55, 11.8, 4.8, 20)
-    aplicar_estilo_visual(prs, animacoes)
+    aplicar_estilo_visual(prs, animacoes, tema)
     saida = BytesIO()
     prs.save(saida)
     return saida.getvalue()

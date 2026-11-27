@@ -331,12 +331,15 @@ def criar_rotas_execucao_auto(app,ler_pdf,converter,formatar,validar_resumo):
     async def exportar(ficheiro:UploadFile=File(...),revisao:str=Form(...,max_length=250000)):
         p=ler_revisao(revisao)
         if type(p.get('confirmado')) is not bool: raise HTTPException(400, 'Pedido de revisão inválido.')
+        from temas import ler_estilo, tema_do_pedido
+        estilo=ler_estilo(p.get('estilo'))
         a=await rever(ficheiro, p)
         conferir_revisao(a,p.get('assinatura'),p.get('confirmado'),p.get('decisoes',[]))
         conf=a['conferencia_mapas']
         pedido=PedidoApresentacaoExecucao(**a['resumo'],receitas=a['categorias']['receitas'],despesas=a['categorias']['despesas'],
             confirmado=True,animacoes=p.get('animacoes') is not False,mapas_solicitados=conf is not None,mapas=conf['mapas'] if conf else None,pdf_sha256=a['pdf_sha256'])
+        tema=await tema_do_pedido(estilo,ficheiro)
         from execucao_powerpoint import construir_powerpoint_execucao
-        return Response(construir_powerpoint_execucao(pedido,converter,formatar,validar_resumo),
+        return Response(construir_powerpoint_execucao(pedido,converter,formatar,validar_resumo,tema),
             media_type='application/vnd.openxmlformats-officedocument.presentationml.presentation',headers={'Cache-Control':'no-store',
             'Content-Disposition':f'attachment; filename="ContasClaras-execucao-{pedido.dados.data_referencia}.pptx"'})

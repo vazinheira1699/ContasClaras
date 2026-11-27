@@ -270,9 +270,12 @@ def criar_rotas_orcamento_auto(app, ler_pdf):
             pedido=json.loads(revisao)
             if not isinstance(pedido,dict) or type(pedido.get('confirmado')) is not bool:raise ValueError()
         except (ValueError,TypeError):raise HTTPException(400,'Pedido de revisão inválido.')
+        from temas import ler_estilo, tema_do_pedido
+        estilo=ler_estilo(pedido.get('estilo'))
         analise=analisar_orcamento(await ler_pdf(ficheiro))
         conferir_revisao(analise,pedido.get('assinatura'),pedido.get('confirmado'),pedido.get('decisoes'))
+        tema=await tema_do_pedido(estilo,ficheiro)
         from orcamento_automatico_ppt import construir_apresentacao
-        return Response(construir_apresentacao(analise,pedido.get('animacoes') is not False),
+        return Response(construir_apresentacao(analise,pedido.get('animacoes') is not False,tema),
                         media_type='application/vnd.openxmlformats-officedocument.presentationml.presentation',
                         headers={'Content-Disposition':f'attachment; filename="ContasClaras-Orcamento-{analise["ano"]}.pptx"','Cache-Control':'no-store'})

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import BotaoFonte from './BotaoFonte'
+import EstiloApresentacao from './EstiloApresentacao'
+import { estiloParaPedido } from './estiloApresentacaoProjeto'
 import GraficoExecucao from './GraficoExecucao'
 import MapasExecucao from './MapasExecucao'
 import { rotulosExecucao } from './execucaoProjeto'
@@ -17,7 +19,7 @@ function Fonte({ fonte, titulo, editar, ocupado, paginas }) {
   </> : <pre>{fonte.excerto}</pre>}</details></div>
 }
 
-export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupado, setOcupado }) {
+export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupado, setOcupado, estilo, setEstilo }) {
   const [analise, setAnalise] = useState(null)
   const [confirmado, setConfirmado] = useState(false)
   const [animacoes, setAnimacoes] = useState(true)
@@ -89,7 +91,7 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
     setOcupado('execucao-auto-powerpoint'); setErro('')
     try {
       const form = new FormData(); form.append('ficheiro', ficheiro)
-      form.append('revisao', JSON.stringify({ assinatura: analise.assinatura, confirmado, animacoes, decisoes: [], ...(analise.assinatura_origem ? { assinatura_origem: analise.assinatura_origem, edicao: edicaoExecucaoAutomatica(analise) } : {}) }))
+      form.append('revisao', JSON.stringify({ assinatura: analise.assinatura, confirmado, animacoes, estilo: estiloParaPedido(estilo), decisoes: [], ...(analise.assinatura_origem ? { assinatura_origem: analise.assinatura_origem, edicao: edicaoExecucaoAutomatica(analise) } : {}) }))
       const r = await fetch('/api/gerar-execucao-automatica', { method: 'POST', body: form })
       if (!r.ok) { const d = await r.json().catch(() => null); throw new Error(typeof d?.detail === 'string' ? d.detail : 'Não foi possível gerar o PowerPoint.') }
       guardar(await r.blob(), `ContasClaras-execucao-${dados.data_referencia}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
@@ -143,10 +145,11 @@ export default function ExecucaoAutomatica({ documento, ficheiro, hashPdf, ocupa
       {analise.assinatura_origem && <button disabled={bloqueado || !analise.por_validar} onClick={validarEdicao}>{ocupado === 'execucao-auto-validar' ? 'A validar valores e fontes…' : 'Validar valores e fontes editados'}</button>}
       <button disabled={bloqueado} onClick={() => guardar(JSON.stringify({ versao_formato: 9, modo: 'execucao_automatica', pdf_sha256: hashPdf, ficheiro_origem: documento.ficheiro, guardado_em: new Date().toISOString(), edicao: analise.assinatura_origem ? edicaoExecucaoAutomatica(analise) : null, analise }, null, 2), 'contasclaras-execucao-automatica.json', 'application/json')}>Guardar preparação em JSON</button>
       <label className="confirmacao-execucao"><input type="checkbox" checked={confirmado} disabled={bloqueado || !analise.preparado} onChange={(e) => setConfirmado(e.target.checked)} />Confirmei no PDF os valores, período, colunas, saldo anterior e fontes.</label>
+      <EstiloApresentacao estilo={estilo} setEstilo={setEstilo} ficheiro={ficheiro} hash={hashPdf} desativado={bloqueado} />
       <label className="confirmacao-execucao"><input type="checkbox" checked={animacoes} disabled={bloqueado} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves na apresentação</label>
       {ps.length > 0 && <p role="status">Antes de exportar: {ps.join(' ')}</p>}
       <button disabled={bloqueado || ps.length > 0} onClick={exportar}>{ocupado === 'execucao-auto-powerpoint' ? 'A conferir a fonte e a gerar…' : 'Gerar PowerPoint de execução revisto'}</button>
-      <p>O servidor volta a conferir a fonte. O PowerPoint mantém o tema, os gráficos e as tabelas editáveis da execução.</p>
+      <p>O servidor volta a conferir a fonte. O PowerPoint usa o estilo escolhido e mantém os gráficos e as tabelas editáveis da execução.</p>
       </div>
     </>}
   </section>

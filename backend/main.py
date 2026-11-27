@@ -9,12 +9,15 @@ from pdf_ocr import criar_rotas_ocr
 from leitura_pdf import criar_rota_leitura, ler_documento, exigir_leitura
 from starlette.concurrency import run_in_threadpool
 from balanco_excel import criar_rotas_balanco_excel
+from identidade_visual import criar_rota_identidade
+from temas import EstiloApresentacao, criar_tema
 
 app = FastAPI(title="ContasClaras")
 criar_rotas_balanco_excel(app)
 criar_rota_visualizacao(app)
 criar_rotas_ocr(app)
 criar_rota_leitura(app)
+criar_rota_identidade(app)
 
 
 @app.get("/")
@@ -617,6 +620,7 @@ async def extrair_categorias(ficheiro: UploadFile = File(...), pagina: int = 8,
 
 class PedidoPowerPoint(ValoresParaValidar):
     animacoes: bool = True
+    estilo: EstiloApresentacao | None = None
     receitas: CategoriasRevistas | None = None
     despesas: CategoriasRevistas | None = None
     entidade: str = Field(min_length=1, max_length=140)
@@ -811,7 +815,7 @@ def construir_powerpoint(pedido: PedidoPowerPoint) -> bytes:
         prs.slides._sldIdLst.append(slide_fontes_id)
 
     from powerpoint_estilo import aplicar_estilo_visual
-    aplicar_estilo_visual(prs, pedido.animacoes)
+    aplicar_estilo_visual(prs, pedido.animacoes, criar_tema(pedido.estilo))
     ficheiro = BytesIO()
     prs.save(ficheiro)
     return ficheiro.getvalue()

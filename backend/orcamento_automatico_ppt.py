@@ -11,7 +11,7 @@ from orcamento_automatico import euros, montante
 from powerpoint_estilo import aplicar_estilo_visual, painel, LARGURA, ALTURA
 
 
-def construir_apresentacao(analise, animacoes=True):
+def construir_apresentacao(analise, animacoes=True, tema=None):
     prs=Presentation();prs.slide_width=Inches(LARGURA);prs.slide_height=Inches(ALTURA)
     prs.core_properties.title=f'Orçamento {analise["ano"]} — {analise["entidade"]["valor"]}'
     prs.core_properties.author='ContasClaras'
@@ -110,7 +110,7 @@ def construir_apresentacao(analise, animacoes=True):
     if any(a['codigo']=='rotulo_total_despesas' for a in analise['alertas']):blocos.append('No quadro de despesas, a linha do total tem um rótulo de receitas. O âmbito foi revisto com os capítulos e as fontes.')
     sl=base('Fontes e limites da leitura',fontes,'\n\n'.join(a['mensagem']+'\n'+json_fontes(a['fontes']) for a in analise['alertas']))
     texto(sl,'\n\n'.join(blocos),.85,1.6,11.8,4.6,21)
-    aplicar_estilo_visual(prs,animacoes)
+    aplicar_estilo_visual(prs,animacoes,tema)
     saida=BytesIO();prs.save(saida);return saida.getvalue()
 
 

@@ -13,6 +13,8 @@ import OrcamentoAutomatico from './OrcamentoAutomatico'
 import ExecucaoAutomatica from './ExecucaoAutomatica'
 import CabecalhoProjeto, { IconeProjeto } from './CabecalhoProjeto'
 import BalancoExcel from './BalancoExcel'
+import EstiloApresentacao from './EstiloApresentacao'
+import { ESTILO_INICIAL, estiloParaNovoDocumento, estiloParaPedido } from './estiloApresentacaoProjeto'
 import { conferirConteudoDocumento, formatoDocumento, prepararBalancoExcel } from './documentoEntrada'
 
 
@@ -175,6 +177,7 @@ function App() {
   const [progressoLeitura, setProgressoLeitura] = useState(null)
   const [fonteVisualizacao, setFonteVisualizacao] = useState(null)
   const [animacoes, setAnimacoes] = useState(true)
+  const [estilo, setEstilo] = useState(ESTILO_INICIAL)
   const [modo, setModo] = useState('orcamento')
   const [configPreparacao, setConfigPreparacao] = useState({ ano: '', totais: '5', receitas: '8', despesas: '15' })
   const [preparacao, setPreparacao] = useState(null)
@@ -234,6 +237,7 @@ function App() {
       const hash = await crypto.subtle.digest('SHA-256', await pdf.arrayBuffer())
       const dados = await fazerPedido('/api/ler-pdf', pdf)
       setFicheiro(pdf)
+      setEstilo(estiloParaNovoDocumento)
       if (inputPdf.current) inputPdf.current.value = ''
       setHashPdf(Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join(''))
       setDocumento(dados)
@@ -261,6 +265,7 @@ function App() {
     controloLeitura.current = controlo
     setProgressoLeitura(null)
     setFicheiro(pdf)
+    setEstilo(estiloParaNovoDocumento)
 
     setOcupado('leitura')
     setErro('')
@@ -475,6 +480,7 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           animacoes,
+          estilo: estiloParaPedido(estilo),
           receitas: prepararGrupo(categorias.receitas),
           despesas: prepararGrupo(categorias.despesas),
           entidade: totais.dados.entidade ?? '',
@@ -795,7 +801,7 @@ function App() {
       </section>}
 
       {documento && modo === 'orcamento' && <OrcamentoAutomatico key={hashPdf} documento={documento} ficheiro={ficheiro}
-        hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />}
+        hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} estilo={estilo} setEstilo={setEstilo} />}
 
       {documento && modo === 'orcamento' && <details className="percurso-manual"><summary>Preparação manual do orçamento e projetos anteriores</summary>
       {(
@@ -860,11 +866,11 @@ function App() {
         </p>
       )}
 
-      {balancoExcel && <BalancoExcel key={hashPdf} inicial={balancoExcel} ficheiro={ficheiro} hash={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />}
+      {balancoExcel && <BalancoExcel key={hashPdf} inicial={balancoExcel} ficheiro={ficheiro} hash={hashPdf} ocupado={ocupado} setOcupado={setOcupado} estilo={estilo} setEstilo={setEstilo} />}
 
-      {documento && modo === 'execucao' && <ExecucaoAutomatica key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />}
+      {documento && modo === 'execucao' && <ExecucaoAutomatica key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} estilo={estilo} setEstilo={setEstilo} />}
       {documento && <div hidden={modo !== 'execucao'}><details className="percurso-manual"><summary>Extração e revisão manual da execução e projetos anteriores</summary>
-        <Execucao key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} />
+        <Execucao key={hashPdf} documento={documento} ficheiro={ficheiro} hashPdf={hashPdf} ocupado={ocupado} setOcupado={setOcupado} estilo={estilo} setEstilo={setEstilo} />
       </details></div>}
       {documento && (
         <>
@@ -1097,8 +1103,9 @@ function App() {
               >
                 {ocupado === 'powerpoint' ? 'A gerar PowerPoint...' : 'Descarregar PowerPoint'}
               </button>
+              <EstiloApresentacao estilo={estilo} setEstilo={setEstilo} ficheiro={ficheiro} hash={hashPdf} desativado={Boolean(ocupado)} />
               <label className="confirmacao-execucao"><input type="checkbox" disabled={Boolean(ocupado)} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves no PowerPoint</label>
-              <p>Design da referência: fundo creme, cartões arredondados e gráficos editáveis.</p>
+              <p>Gráficos e tabelas editáveis, no estilo escolhido.</p>
               <p>Exportação: quatro diapositivos sem categorias, ou seis com receitas e despesas cujas somas coincidam. Confirme os dados no PDF.</p>
             </div>
           )}
