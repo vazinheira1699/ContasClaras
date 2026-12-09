@@ -15,6 +15,7 @@ from execucao import (Fonte, Montante, PedidoExecucao, normalizar,
                       normalizar_montantes_ia, recuperar_excertos_tabelas, conferir_fontes)
 from execucao_mapas import MapasExecucao
 from temas import EstiloApresentacao
+import ia_local
 
 
 class CapituloExecucao(BaseModel):
@@ -247,9 +248,9 @@ def criar_rotas_categorias(app, ler_pdf, converter, formatar, validar_resumo):
             f'Preencha uma entrada por cada código identificado: {chr(44).join(codigos_completos)}. Não omita capítulos de valor zero.'
         )
         try:
-            async with httpx.AsyncClient(timeout=300) as c:
-                r = await c.post('http://127.0.0.1:11434/api/chat', json={
-                    'model': 'qwen3:14b', 'stream': False, 'think': False, 'format': esquema,
+            async with httpx.AsyncClient(timeout=ia_local.tempo_limite(300)) as c:
+                r = await c.post(ia_local.URL_CHAT, json={
+                    'model': ia_local.modelo(), 'stream': False, 'think': False, 'format': esquema,
                     'options': {'temperature': 0, 'num_ctx': 16384},
                     'messages': [{'role': 'system', 'content': prompt},
                                  {'role': 'user', 'content': '\n\n'.join(f'PÁGINA FÍSICA {p}\n{texto_tabela_capitulos(t)}' for p, t in textos.items())}]})

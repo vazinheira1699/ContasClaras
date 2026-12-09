@@ -100,6 +100,26 @@ ollama list
 O backend contacta o Ollama em `127.0.0.1:11434`. As tabelas reconhecidas usam
 leitores determinísticos; as funções de IA dependem deste modelo local.
 
+### Experimentar outro modelo local
+
+O modelo é configurável sem mexer no código. Em `backend/.env` (não vem no Git):
+
+```sh
+CONTASCLARAS_OLLAMA_MODELO=qwen3.8:27b
+CONTASCLARAS_OLLAMA_TEMPO=900
+```
+
+O primeiro valor escolhe o modelo (por omissão `qwen3:14b`); o segundo, opcional,
+aumenta o tempo de espera em segundos para modelos mais lentos. São lidos em cada
+pedido. O modelo tem de estar descarregado (`ollama pull qwen3.8:27b`); o
+qwen3.8:27b tem cerca de 17 GB e precisa de uma versão recente do Ollama.
+
+Para comparar modelos com os documentos de teste, na pasta `backend`:
+`python avaliar_modelo_local.py qwen3:14b qwen3.8:27b` (acrescente `--todos` para
+usar todos os documentos). Os valores certos vêm da leitura por regras; o
+relatório, com valores certos, falhas, tempo e parte do modelo na placa gráfica,
+fica em `backend/avaliacao-modelo-local.txt`.
+
 Instale o Tesseract segundo a [documentação oficial](https://tesseract-ocr.github.io/tessdoc/Installation.html)
 e confirme que `tesseract --list-langs` inclui `por`. No Windows, a pasta que contém
 `tesseract.exe` deve estar no `PATH` do terminal que inicia o backend.

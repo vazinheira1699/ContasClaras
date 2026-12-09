@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import httpx
+import ia_local
 import pymupdf
 from fastapi import HTTPException
 from pptx import Presentation
@@ -182,7 +183,7 @@ class TestExecucao(unittest.TestCase):
             self.assertEqual(r['dados']['data_referencia'], '2026-08-31')
             self.assertEqual(r['dados']['campos']['receita_prevista']['valor'], '263012,30')
             self.assertTrue(r['dados']['observacoes'])
-            self.assertEqual(chamada.call_args.kwargs['json']['model'], 'qwen3:14b')
+            self.assertEqual(chamada.call_args.kwargs['json']['model'], ia_local.modelo())
             for p in PAGINAS:
                 self.assertIn(f'PÁGINA FÍSICA {p}', chamada.call_args.kwargs['json']['messages'][1]['content'])
 

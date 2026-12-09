@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from balanco_excel import criar_rotas_balanco_excel
 from identidade_visual import criar_rota_identidade
 from temas import EstiloApresentacao, criar_tema
+import ia_local
 
 app = FastAPI(title="ContasClaras")
 criar_rotas_balanco_excel(app)
@@ -39,7 +40,7 @@ async def ler_pdf(ficheiro: UploadFile = File(...)):
 @app.post("/testar-ia")
 async def testar_ia():
     pedido = {
-        "model": "qwen3:14b",
+        "model": ia_local.modelo(),
         "stream": False,
         "think": False,
         "messages": [
@@ -64,9 +65,9 @@ async def testar_ia():
     }
 
     try:
-        async with httpx.AsyncClient(timeout=180.0) as cliente:
+        async with httpx.AsyncClient(timeout=ia_local.tempo_limite(180)) as cliente:
             resposta = await cliente.post(
-                "http://127.0.0.1:11434/api/chat",
+                ia_local.URL_CHAT,
                 json=pedido
             )
             resposta.raise_for_status()
@@ -85,11 +86,11 @@ async def testar_ia():
     except httpx.HTTPStatusError:
         raise HTTPException(
             status_code=502,
-            detail="O Ollama devolveu um erro. Confirme que o qwen3:14b está instalado."
+            detail=ia_local.erro_modelo()
         )
 
     return {
-        "modelo": "qwen3:14b",
+        "modelo": ia_local.modelo(),
         "resposta": dados["message"]["content"]
     }
 
@@ -124,7 +125,7 @@ async def analisar_pagina(
         )
 
     pedido = {
-        "model": "qwen3:14b",
+        "model": ia_local.modelo(),
         "stream": False,
         "think": False,
         "options": {
@@ -184,9 +185,9 @@ async def analisar_pagina(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=180.0) as cliente:
+        async with httpx.AsyncClient(timeout=ia_local.tempo_limite(180)) as cliente:
             resposta = await cliente.post(
-                "http://127.0.0.1:11434/api/chat",
+                ia_local.URL_CHAT,
                 json=pedido
             )
             resposta.raise_for_status()
@@ -258,7 +259,7 @@ async def extrair_totais(
     esquema = TotaisOrcamento.model_json_schema()
 
     pedido = {
-        "model": "qwen3:14b",
+        "model": ia_local.modelo(),
         "stream": False,
         "think": False,
         "format": esquema,
@@ -305,9 +306,9 @@ async def extrair_totais(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=180.0) as cliente:
+        async with httpx.AsyncClient(timeout=ia_local.tempo_limite(180)) as cliente:
             resposta = await cliente.post(
-                "http://127.0.0.1:11434/api/chat",
+                ia_local.URL_CHAT,
                 json=pedido
             )
             resposta.raise_for_status()
@@ -579,7 +580,7 @@ async def extrair_categorias(ficheiro: UploadFile = File(...), pagina: int = 8,
         raise HTTPException(status_code=400, detail="Página sem texto ou demasiado extensa para este teste.")
     texto_ano, pagina_ano = contexto_ano_categorias(documento, pagina, tipo, ano_esperado)
     esquema = ExtracaoRubricas.model_json_schema()
-    pedido = {"model": "qwen3:14b", "stream": False, "think": False,
+    pedido = {"model": ia_local.modelo(), "stream": False, "think": False,
         "format": esquema, "options": {"temperature": 0, "num_ctx": 8192},
         "messages": [
             {"role": "system", "content": (
@@ -600,8 +601,8 @@ async def extrair_categorias(ficheiro: UploadFile = File(...), pagina: int = 8,
                 "e explica em observacoes. Não uses valores de outro ano.")},
             {"role": "user", "content": f"Extrai exclusivamente {tipo} do ano {ano_esperado}, confirmado nos totais. Página {pagina}.\nREFERÊNCIA DO ANO (página {pagina_ano}):\n{texto_ano}\nExtrai os valores apenas da página {pagina} abaixo.\nEsquema: {json.dumps(esquema, ensure_ascii=False)}\nDOCUMENTO:\n{texto}"}]}
     try:
-        async with httpx.AsyncClient(timeout=180) as cliente:
-            resposta = await cliente.post("http://127.0.0.1:11434/api/chat", json=pedido)
+        async with httpx.AsyncClient(timeout=ia_local.tempo_limite(180)) as cliente:
+            resposta = await cliente.post(ia_local.URL_CHAT, json=pedido)
             resposta.raise_for_status()
             resultado = ExtracaoRubricas.model_validate_json(resposta.json()["message"]["content"])
     except httpx.TimeoutException:

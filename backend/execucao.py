@@ -9,6 +9,7 @@ from typing import Literal
 import httpx
 from fastapi import File, HTTPException, UploadFile
 from pydantic import BaseModel, Field, ValidationError
+import ia_local
 
 Campo = Literal[
     'receita_prevista', 'receita_cobrada', 'saldo_anterior',
@@ -201,7 +202,7 @@ def criar_rotas(app, ler_pdf, converter, formatar):
             raise HTTPException(400, 'Seleção sem texto ou demasiado extensa. Selecione menos páginas com texto extraível.')
         esquema = ResumoExecucao.model_json_schema()
         pedido = {
-            'model': 'qwen3:14b', 'stream': False, 'think': False, 'format': esquema,
+            'model': ia_local.modelo(), 'stream': False, 'think': False, 'format': esquema,
             'options': {'temperature': 0, 'num_ctx': 16384},
             'messages': [
                 {'role': 'system', 'content': (
@@ -229,14 +230,14 @@ def criar_rotas(app, ler_pdf, converter, formatar):
             ],
         }
         try:
-            async with httpx.AsyncClient(timeout=300) as cliente:
-                resposta = await cliente.post('http://127.0.0.1:11434/api/chat', json=pedido)
+            async with httpx.AsyncClient(timeout=ia_local.tempo_limite(300)) as cliente:
+                resposta = await cliente.post(ia_local.URL_CHAT, json=pedido)
                 resposta.raise_for_status()
                 resumo = ResumoExecucao.model_validate_json(resposta.json()['message']['content'])
         except httpx.TimeoutException:
             raise HTTPException(504, 'A extração demorou demasiado tempo. Reduza a seleção de páginas.')
         except httpx.HTTPStatusError:
-            raise HTTPException(502, 'O Ollama devolveu um erro. Confirme o modelo qwen3:14b.')
+            raise HTTPException(502, ia_local.erro_modelo())
         except httpx.RequestError:
             raise HTTPException(503, 'Não foi possível ligar ao Ollama local.')
         except (ValidationError, ValueError, KeyError, TypeError):

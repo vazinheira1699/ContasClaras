@@ -196,7 +196,7 @@ export default function Execucao({ documento, ficheiro, hashPdf, ocupado, setOcu
     <p>Uma nova extração substitui o resumo quando terminar com sucesso. Guarde o JSON para conservar o trabalho atual.</p>
     <button disabled={bloqueado} onClick={extrair}>Extrair resumo de execução</button>
     <label>Reabrir projeto de execução (.json)<input type="file" accept=".json,application/json" disabled={bloqueado} onChange={importar} /></label>
-    {ocupado.startsWith('execucao') && <p role="status">Operação de execução em curso.{['execucao', 'execucao-receitas', 'execucao-despesas'].includes(ocupado) && ' A extração com qwen3:14b local pode demorar alguns minutos.'}</p>}
+    {ocupado.startsWith('execucao') && <p role="status">Operação de execução em curso.{['execucao', 'execucao-receitas', 'execucao-despesas'].includes(ocupado) && ' A extração com a IA local pode demorar alguns minutos.'}</p>}
     {erro && <p role="alert" className="erro">{erro}</p>}
     {mensagem && <p role="status">{mensagem}</p>}
     {resumo && <>

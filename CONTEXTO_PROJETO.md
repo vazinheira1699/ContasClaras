@@ -975,3 +975,14 @@ O utilizador acrescentou documentos-teste/Finanças_da_Freguesia_de_Sousel.pdf e
 Verificações: 48 testes do backend e 11 testes JavaScript, lint, build e git diff --check. Os testes novos verificam proporção, paleta, fontes, limites do canvas, valores das barras e casos de base zero, execução superior ao previsto e saldo negativo; os testes existentes continuam a conferir fontes/notas, validações e integridade das animações. Foram geradas amostras privadas e abertas no Microsoft PowerPoint sem pedido de reparação. Foi usada exportação PDF local para impressão, sem o serviço online, para inspecionar todos os diapositivos de execução com capítulos, Orçamento Inicial com capítulos e a variante de execução só com totais, comparando com a referência. Os exemplos temporários de teste não são apresentações finais para utilização pública.
 
 Para ver o novo resultado, gerar/descarregar um PowerPoint novo na aplicação. Os ficheiros descarregados antes desta alteração não mudam. Limite: o PDF de referência não permite recuperar a fonte ou a estrutura nativa exata; o design foi reconstruído para preservar edição e as verificações financeiras do projeto.
+
+
+## Modelo local configurável e comparação de modelos — 9 de dezembro de 2026
+
+O projeto ficou separado em duas pastas: ContasClaras-local (só IA local, esta versão) e ContasClaras-local-nuvem (Claude Sonnet 5.5 + Ollama, branch feat/ia-claude). O utilizador escolheu continuar com a versão local e testar um modelo maior, o Qwen3.8-27B, recomendado para substituir o qwen3:14b. Branch: feat/modelo-local-configuravel.
+
+- backend/ia_local.py: o modelo do Ollama e o tempo de espera passam a vir de `CONTASCLARAS_OLLAMA_MODELO` e `CONTASCLARAS_OLLAMA_TEMPO` (variável de ambiente ou backend/.env), lidos em cada pedido. Sem configuração, tudo fica como antes (qwen3:14b e os mesmos tempos limite). As seis chamadas ao Ollama (main.py, execucao.py, execucao_categorias.py) e as mensagens de erro usam esta configuração; a interface deixa de nomear o modelo.
+- backend/avaliar_modelo_local.py: compara modelos nas extrações do percurso manual (resumo e capítulos da execução; totais e capítulos do orçamento) com os documentos de teste, usando como valores certos a leitura por regras. Mostra valores certos, respostas recusadas pelas conferências, tempo por pedido e parte do modelo na placa gráfica (api/ps do Ollama). Por omissão usa um documento por entidade.
+- Fora do Git, na pasta acima: testar-modelo-local.cmd descarrega o qwen3.8:27b e corre a comparação com o qwen3:14b.
+
+Verificação: testes do backend (incluindo test_ia_local.py) e do frontend, lint e build. A comparação foi testada com um Ollama simulado (modelo com respostas certas: 91/91; modelo com valores trocados: recusado pelas conferências). Limite: o desempenho real do qwen3.8:27b depende da placa gráfica do computador e só se mede ao correr o teste.
