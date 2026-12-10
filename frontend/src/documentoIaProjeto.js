@@ -70,7 +70,7 @@ const CAMPOS = ['rotulo', 'valor', 'unidade', 'grupo', 'pagina', 'excerto']
 
 export function linhaDeValor(v) {
   return { id: v.id, rotulo: v.rotulo, valor: v.valor, unidade: v.unidade, grupo: v.grupo, pagina: v.fonte.pagina,
-    excerto: v.fonte.excerto, titulo: v.fonte.titulo, estado: v.estado, erro: v.erro, remover: false, novo: false }
+    excerto: v.fonte.excerto, titulo: v.fonte.titulo, estado: v.estado, erro: v.erro, aviso: v.aviso || null, remover: false, novo: false }
 }
 
 export function linhasIniciais(analise) {

@@ -153,6 +153,91 @@ class TestDocumentosPdf(Base):
         self.assertEqual(fim['tipo'], 'erro')
         self.assertIn('Abra a aplicação Ollama', fim['mensagem'])
 
+    def test_erro_do_ollama_e_resposta_cortada(self):
+        def sem_memoria(pedido):
+            resposta = httpx.Response(500, json={'error': 'model requires more system memory than is available'},
+                                      request=httpx.Request('POST', ia_local.URL_CHAT))
+            raise httpx.HTTPStatusError('500', request=resposta.request, response=resposta)
+        with patch.object(ia_local, '_enviar', sem_memoria):
+            fim = self.ler(EXECUCAO)[-1]
+        self.assertEqual(fim['tipo'], 'erro')
+        self.assertIn('model requires more system memory', fim['mensagem'])
+
+        def cortada(pedido):
+            return {'message': {'content': '{"valores": {'}, 'done_reason': 'length', 'prompt_eval_count': 900, 'eval_count': 4096}
+        with patch.object(ia_local, '_enviar', cortada):
+            fim = self.ler(EXECUCAO)[-1]
+        self.assertIn('limite de tamanho', fim['mensagem'])
+
+    def test_pedidos_com_limite_de_resposta_e_campos_fixos(self):
+        self.ler(EXECUCAO)
+        identificacao, extracao = self.sim.pedidos
+        self.assertEqual(identificacao['options']['num_predict'], 1024)
+        self.assertEqual(extracao['options']['num_predict'], 4096)
+        esquema = extracao['format']
+        self.assertEqual(set(esquema['properties']), {'valores', 'listas', 'verificacoes', 'observacoes'})
+        campos = esquema['$defs'][esquema['properties']['valores']['$ref'].split('/')[-1]]['properties']
+        self.assertEqual(list(campos), [v.id for v in regras_base.regra('execucao_orcamental').valores])
+
+
+class TestModeloPequeno(Base):
+    """Respostas como as de um modelo pequeno: outro formato numérico, excerto escrito por ele e página errada."""
+
+    def test_valores_ancorados_no_documento(self):
+        from ancoragem import _numeros
+        from documento_ia import documento_pdf
+        from execucao import normalizar
+        from leitura_pdf import ler_documento
+        self.sim.imperfeito = True
+        a = self.ler(EXECUCAO)[-1]['analise']
+        self.assertTrue(a['preparado'], a['pendencias'])
+        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 3)
+        paginas = {p['pagina']: normalizar(p['texto']) for p in documento_pdf(ler_documento((PASTA / EXECUCAO).read_bytes(), EXECUCAO))['paginas']}
+        for v in a['valores']:
+            self.assertIn(v['fonte']['excerto'], paginas[v['fonte']['pagina']])  # o excerto é sempre texto do documento
+            self.assertIn(D(v['valor'].replace(' ', '').replace(',', '.')), _numeros(v['fonte']['excerto']))
+        self.assertTrue(any((v['aviso'] or '').startswith('A IA indicou a página') for v in a['valores']))
+
+    def test_excel_com_cabecalhos_no_excerto(self):
+        if not (PASTA / EXCEL).exists():
+            self.skipTest('Excel de teste indisponível')
+        self.sim.imperfeito = True
+        a = self.ler(EXCEL, entidade='ABRANTES')[-1]['analise']
+        self.assertTrue(a['preparado'], a['pendencias'])
+        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 4)
+        total = next(v for v in a['valores'] if v['fonte']['excerto'].endswith('AJ10 = 224 009 432,08'))
+        self.assertIn('AJ8 = Total do Ativo', total['fonte']['excerto'])
+        self.assertIn('C10 = ABRANTES', total['fonte']['excerto'])
+
+
+class TestAncoragem(unittest.TestCase):
+    def setUp(self):
+        from ancoragem import Localizador
+        self.L = Localizador({'formato': 'pdf', 'paginas': [
+            {'pagina': 1, 'titulo': 'Página 1', 'texto': 'Índice\nRelatório 2025'},
+            {'pagina': 2, 'titulo': 'Página 2', 'texto': 'Mapa resumo\nReceitas correntes\n1 500 000,00 1 234 567,89 82,30%\n'
+                                                       'Receitas de capital 300 000,00 120 000,00 40,00%\nTotal 1 800 000,00 1 354 567,89\n12'},
+            {'pagina': 3, 'titulo': 'Página 3', 'texto': 'Despesas correntes 900 000,00 750 000,00\nSaldo da gerência anterior 25 000,00'}]})
+
+    def test_formatos_e_paginas(self):
+        from ancoragem import ler_numero_ia
+        for texto in ('1 234 567,89', '1.234.567,89', '1234567.89', '1,234,567.89', '€ 1 234 567,89'):
+            self.assertEqual(ler_numero_ia(texto), D('1234567.89'))
+        self.assertEqual(ler_numero_ia('(5,00)'), D('-5.00'))
+        r = self.L.localizar('1234567.89', 2, 'Receitas correntes cobradas', 'Receitas correntes: 1.234.567,89')
+        self.assertEqual((r['pagina'], r['excerto'], r['aviso']), (2, 'Receitas correntes 1 500 000,00 1 234 567,89 82,30%', None))
+        r = self.L.localizar('25 000,00', 2, 'Saldo anterior', '')
+        self.assertEqual(r['pagina'], 3)
+        self.assertIn('o valor está na 3', r['aviso'])
+
+    def test_valores_recusados(self):
+        with self.assertRaisesRegex(ValueError, 'não consta'):
+            self.L.localizar('999,99', 2)
+        with self.assertRaisesRegex(ValueError, 'demasiado comum'):
+            self.L.localizar('12', 2, 'Despesa paga', 'Despesa paga 12')
+        with self.assertRaisesRegex(ValueError, 'não é um número'):
+            self.L.localizar('n/d', 2)
+
 
 @unittest.skipUnless((PASTA / EXCEL).exists(), 'Excel de teste indisponível')
 class TestExcel(Base):

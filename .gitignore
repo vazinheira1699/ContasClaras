@@ -79,6 +79,7 @@ pnpm-debug.log*
 
 # Relatório local da comparação de modelos (avaliar_modelo_local.py)
 avaliacao-modelo-local.txt
+avaliacao-respostas/
 
 # Respostas da IA local em cache (mesmo documento não é lido duas vezes)
 .cache-ia-local/

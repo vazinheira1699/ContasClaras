@@ -175,7 +175,7 @@ def construir(a, texto=None, animacoes=True, tema=None):
     if contas:
         sl = base('Contas conferidas', todas,
                   '\n'.join(f'{c["descricao"]}: {c["formula"]} → {c["calculado"]} / {c["apresentado"]}' for c in contas)
-                  + '\nCalculadas pela aplicação; a IA não faz contas.')
+                  + '\nCalculadas pela aplicação.')
         linhas = [[c['descricao'], 'Coincide' if c['estado'] == 'coincide'
                    else f'Não coincide (diferença {c["diferenca"]}); confirmado na revisão'] for c in contas[:8]]
         tabela(sl, linhas, ['Conta', 'Resultado'], [8.3, 3.7], .75, 1.5, [max(.4, ceil(len(c['descricao']) / 70) * .26 + .12) for c in contas[:8]])
@@ -186,7 +186,7 @@ def construir(a, texto=None, animacoes=True, tema=None):
         blocos.append('Enquadramento em vigor: ' + '; '.join(f'{d["diploma"].split(" (")[0]}, {d["disposicao"]}' for d in vigor[:5]) + '.')
     lidas = [p['pagina'] for p in a['paginas_lidas']]
     blocos.append(('Folhas' if folhas else 'Páginas') + ' lidas: ' + ', '.join(map(str, lidas)) + '.')
-    blocos.append('Documento identificado e valores extraídos por IA local; cada valor foi conferido na fonte, as contas calculadas pela aplicação '
+    blocos.append('Cada valor foi conferido na fonte, as contas calculadas pela aplicação '
                   'e tudo confirmado na revisão humana. Não substitui uma auditoria.')
     if any(x['codigo'] == 'sem_regras' for x in a['alertas']):
         blocos.append('Este tipo de documento não tem regras específicas na base: não se afirma cumprimento legal.')

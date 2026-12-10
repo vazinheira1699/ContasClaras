@@ -109,11 +109,17 @@ Por omissão, cada PDF ou Excel carregado é enviado à IA local (Ollama):
    desse tipo: enquadramento legal em vigor na data de submissão, valores a extrair,
    contas a conferir e orientações da análise;
 3. a IA extrai os valores, cada um com página (ou folha) e excerto;
-4. o código confirma cada valor no excerto e o excerto na página, faz as contas e
-   calcula os indicadores (a IA não faz contas);
+4. o código procura cada número no documento (a começar pela página indicada pela
+   IA) e retira do documento o excerto que se mostra; um número que não consta do
+   documento fica por corrigir. Depois faz as contas e calcula os indicadores (a IA
+   não faz contas);
 5. a pessoa revê, corrige, acrescenta ou retira valores e confirma;
 6. a IA escreve uma breve análise só com os valores confirmados (cada número é
    comparado com esses valores) e é gerada a apresentação.
+
+A resposta da IA tem um campo fixo por valor e por lista da ficha do tipo, e um
+limite de tamanho, para que um modelo pequeno não invente identificadores nem
+escreva até encher o contexto.
 
 Tipos com ficha: execução orçamental / situação financeira, orçamento inicial e
 balanço. Outros documentos seguem a ficha `generico` (a IA escolhe os valores e a
@@ -145,7 +151,9 @@ Para comparar modelos com os documentos de teste, na pasta `backend`:
 usar todos os documentos). Cada modelo faz o percurso único completo e o resultado
 é comparado com uma leitura ideal tirada da leitura por regras: tipo identificado,
 valores certos, contas que coincidem, valores recusados, tempo e parte do modelo na
-placa gráfica. O relatório fica em `backend/avaliacao-modelo-local.txt`.
+placa gráfica. O relatório fica em `backend/avaliacao-modelo-local.txt` e o detalhe
+de cada documento (pedidos, tokens, respostas do modelo e valores recusados) em
+`backend/avaliacao-respostas`.
 
 Instale o Tesseract segundo a [documentação oficial](https://tesseract-ocr.github.io/tessdoc/Installation.html)
 e confirme que `tesseract --list-langs` inclui `por`. No Windows, a pasta que contém

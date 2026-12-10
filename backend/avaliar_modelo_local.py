@@ -10,11 +10,14 @@ regras (que reconhece estes documentos): tipo certo, valores principais certos,
 valores das listas (capítulos) certos, contas que coincidem, valores recusados
 pelas conferências e tempo. Por omissão usa um documento por entidade e o Excel
 do balanço (entidade ABRANTES); --todos usa todos. O relatório fica em
-avaliacao-modelo-local.txt, nesta pasta.
+avaliacao-modelo-local.txt e o detalhe de cada documento (pedidos, tokens,
+respostas do modelo e valores recusados) em avaliacao-respostas/<modelo>/,
+nesta pasta. Nenhum dos dois vai para o Git.
 """
 import argparse
-import atexit
+import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -24,10 +27,6 @@ from datetime import date
 from pathlib import Path
 
 os.environ.setdefault('CONTASCLARAS_OLLAMA_TEMPO', '3600')  # um modelo maior pode demorar bastante mais
-# Cache própria, apagada no fim: cada execução mede o tempo real de leitura.
-_CACHE = tempfile.mkdtemp(prefix='contasclaras-avaliacao-')
-os.environ.setdefault('CONTASCLARAS_CACHE_IA_LOCAL', _CACHE)
-atexit.register(shutil.rmtree, _CACHE, True)
 
 import httpx
 from fastapi import HTTPException
@@ -39,6 +38,7 @@ from leitura_pdf import ler_documento
 
 PASTA_TESTE = Path(__file__).resolve().parents[1] / 'documentos-teste'
 RELATORIO = Path(__file__).with_name('avaliacao-modelo-local.txt')
+DIAGNOSTICO = Path(__file__).with_name('avaliacao-respostas')
 EXCEL, ENTIDADE_EXCEL = 'BLC_2025_19.10.2026.xlsx', 'ABRANTES'
 linhas = []
 
@@ -102,6 +102,43 @@ def comparar(a, ref):
             'contas': (sum(v['estado'] == 'coincide' for v in contas), len(ref['verificacoes']))}
 
 
+chamadas = []
+
+
+def registar_chamadas():
+    """Guarda cada pedido ao Ollama (operação, tokens, tempo e resposta) para o detalhe da avaliação."""
+    original = ia_local.pedir_json
+
+    def pedir_json(operacao, versao, pedido, modelo_saida):
+        inicio = time.monotonic()
+        try:
+            objeto, uso = original(operacao, versao, pedido, modelo_saida)
+        except HTTPException as e:
+            chamadas.append({'operacao': operacao, 'erro': e.detail, 'segundos': round(time.monotonic() - inicio, 1),
+                             'caracteres_pedido': sum(len(m['content']) for m in pedido['messages'])})
+            raise
+        chamadas.append({'operacao': operacao, 'uso': uso, 'caracteres_pedido': sum(len(m['content']) for m in pedido['messages']),
+                         'resposta': objeto.model_dump()})
+        return objeto, uso
+    ia_local.pedir_json = pedir_json
+
+
+def resumo_chamadas(lista):
+    partes = []
+    for c in lista:
+        if 'erro' in c:
+            partes.append(f'{c["operacao"]}: erro ao fim de {c["segundos"]:.0f} s ({c["caracteres_pedido"]} caracteres pedidos)')
+        else:
+            u = c['uso']
+            partes.append(f'{c["operacao"]}: {u.get("tokens_entrada")} → {u.get("tokens_saida")} tokens, {u.get("segundos")} s')
+    return 'pedidos: ' + ('; '.join(partes) or 'nenhum')
+
+
+def guardar(pasta, nome, detalhe):
+    pasta.mkdir(parents=True, exist_ok=True)
+    (pasta / f'{Path(nome).stem}.json').write_text(json.dumps(detalhe, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+
+
 def na_placa(modelo):
     try:
         for m in ollama('/api/ps')['models']:
@@ -122,6 +159,7 @@ def main():
         instalados = {m['name'] for m in ollama('/api/tags')['models']}
     except Exception:
         sys.exit('Não foi possível ligar ao Ollama. Abra a aplicação Ollama e tente de novo.')
+    registar_chamadas()
     escrever(f'Avaliação de modelos locais · {time.strftime("%Y-%m-%d %H:%M")} · Ollama {versao} · contexto {ia_local.contexto()} tokens')
     escrever('A preparar a leitura ideal dos documentos de teste (leitura por regras)...')
     docs = [(n, e, ideal(n, e)) for n, e in documentos(args.todos)]
@@ -133,14 +171,22 @@ def main():
             escrever(f'Modelo não instalado. Corra: ollama pull {modelo}')
             continue
         os.environ['CONTASCLARAS_OLLAMA_MODELO'] = modelo
+        pasta = DIAGNOSTICO / re.sub(r'[^A-Za-z0-9._-]+', '_', modelo)
+        shutil.rmtree(pasta, ignore_errors=True)  # cache e detalhe novos: cada execução mede o tempo real
+        os.environ['CONTASCLARAS_CACHE_IA_LOCAL'] = str(pasta / 'cache')
         t = {'tipos': 0, 'p': [0, 0], 'l': [0, 0], 'c': [0, 0], 'recusados': 0, 'falhas': 0, 'segundos': 0.0, 'placa': None}
         for nome, entidade, ref in docs:
+            chamadas.clear()
             inicio = time.monotonic()
+            detalhe = {'modelo': modelo, 'documento': nome, 'entidade': entidade, 'contexto': ia_local.contexto(), 'chamadas': chamadas}
             try:
                 a, _ = d.preparar((PASTA_TESTE / nome).read_bytes(), nome, entidade, date.today())
             except HTTPException as e:
                 t['falhas'] += 1
+                detalhe['erro'] = e.detail
+                guardar(pasta, nome, detalhe)
                 escrever(f'  {nome}: falhou · {e.detail} · {time.monotonic() - inicio:.0f} s')
+                escrever('    ' + resumo_chamadas(chamadas))
                 continue
             segundos = time.monotonic() - inicio
             if t['placa'] is None:
@@ -149,9 +195,19 @@ def main():
             t['tipos'] += r['tipo_certo']; t['recusados'] += r['recusados']; t['segundos'] += segundos
             for k, chave in (('p', 'principais'), ('l', 'listas'), ('c', 'contas')):
                 t[k][0] += r[chave][0]; t[k][1] += r[chave][1]
+            detalhe.update(identificacao=a['identificacao'], paginas_lidas=a['paginas_lidas'], valores=a['valores'],
+                           verificacoes=a['verificacoes'], alertas=a['alertas'],
+                           ideal=[{k: v[k] for k in ('id', 'valor', 'grupo')} | {'pagina': v['fonte']['pagina']} for v in ref['valores']])
+            guardar(pasta, nome, detalhe)
             escrever(f'  {nome}: tipo {"certo" if r["tipo_certo"] else "ERRADO (" + a["identificacao"]["regra_id"] + ")"} · '
                      f'principais {r["principais"][0]}/{r["principais"][1]} · listas {r["listas"][0]}/{r["listas"][1]} · '
                      f'contas {r["contas"][0]}/{r["contas"][1]} · recusados {r["recusados"]} · {segundos:.0f} s')
+            escrever('    ' + resumo_chamadas(chamadas))
+            for v in [v for v in a['valores'] if v['estado'] != 'conferido'][:3]:
+                escrever(f'    recusado: {v["rotulo"]} = {v["valor"]} (p. {v["fonte"]["pagina"]}) · {v["erro"]}')
+            for x in a['alertas']:
+                if x['codigo'] in ('contexto_cheio', 'paginas_omitidas'):
+                    escrever(f'    aviso: {x["mensagem"]}')
         try:
             ollama('/api/generate', {'model': modelo, 'keep_alive': 0})
         except Exception:
@@ -166,8 +222,9 @@ def main():
     escrever()
     escrever('Tipo: documentos identificados com o tipo certo. Principais e Listas: valores iguais aos da leitura ideal')
     escrever('(listas = capítulos). Contas: contas das regras que coincidem. Recus.: valores recusados pelas conferências')
-    escrever('(não estavam na página indicada). Placa: parte do modelo na memória da placa gráfica (abaixo de 100% fica mais lento).')
+    escrever('(o número não consta do documento). Placa: parte do modelo na memória da placa gráfica (abaixo de 100% fica mais lento).')
     escrever('O primeiro documento de cada modelo inclui o tempo de carregamento do modelo.')
+    escrever(f'Detalhe de cada documento (pedidos, respostas do modelo, valores): {DIAGNOSTICO}')
     RELATORIO.write_text('\n'.join(linhas) + '\n', encoding='utf-8')
     print(f'\nRelatório guardado em {RELATORIO}')
 

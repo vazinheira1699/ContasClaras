@@ -137,7 +137,7 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
     {analise.regras.enquadramento.length > 0 && <details className="enquadramento-ia"><summary>Enquadramento legal em vigor ({analise.regras.enquadramento.length})</summary>
       <ul>{analise.regras.enquadramento.map((d, i) => <li key={i}><a href={d.ligacao} target="_blank" rel="noreferrer">{d.diploma}</a>, {d.disposicao}: {d.resumo}</li>)}</ul>
     </details>}
-    <p className="custo-ia">{usoTexto(analise.uso_ia)} Valores identificados e extraídos pela IA local; cada um é conferido na {folhas ? 'folha' : 'página'} indicada.</p>
+    <p className="custo-ia">{usoTexto(analise.uso_ia)} Valores extraídos pela IA local e procurados no documento pela aplicação: o excerto mostrado é sempre texto do documento.</p>
     {erro && <p className="erro" role="alert">{erro}</p>}
     {analise.alertas.map((a) => <article className="aviso" key={a.codigo}><h3>{a.titulo}</h3><p>{a.mensagem}</p></article>)}
 
@@ -149,13 +149,13 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
         <td><input aria-label={`Montante de ${l.rotulo || l.id}`} className="montante-ia" value={l.valor} disabled={bloqueado || l.remover} onChange={(e) => editar(l.id, { valor: e.target.value })} />{unidadeTexto(l.unidade)}</td>
         <td><input aria-label={`Página de ${l.rotulo || l.id}`} type="number" min="1" className="pagina-ia" value={l.pagina} disabled={bloqueado || l.remover} onChange={(e) => editar(l.id, { pagina: e.target.value })} /></td>
         <td><textarea aria-label={`Excerto de ${l.rotulo || l.id}`} rows={3} value={l.excerto} disabled={bloqueado || l.remover} onChange={(e) => editar(l.id, { excerto: e.target.value })} /></td>
-        <td>{l.remover ? 'Retirado' : l.estado === 'conferido' ? '✓ Conferido' : l.estado === 'novo' ? 'Por conferir' : <span className="estado-erro">{l.erro}</span>}</td>
+        <td>{l.remover ? 'Retirado' : l.estado === 'conferido' ? <>✓ Conferido{l.aviso && <span className="aviso-ia">{l.aviso}</span>}</> : l.estado === 'novo' ? 'Por conferir' : <span className="estado-erro">{l.erro}</span>}</td>
         <td><input type="checkbox" aria-label={`Retirar ${l.rotulo || l.id}`} checked={l.remover} disabled={bloqueado} onChange={(e) => editar(l.id, { remover: e.target.checked })} /></td>
       </tr>)}</tbody>
     </table></div>)}
     <button type="button" disabled={bloqueado} onClick={() => setLinhas((ls) => [...ls, novaLinha(ls, analise.paginas_lidas[0]?.pagina || 1)])}>Acrescentar valor</button>
     {alteracoes && <button type="button" disabled={bloqueado} onClick={conferir}>{ocupado === 'conferir' ? 'A conferir…' : 'Conferir alterações na fonte'}</button>}
-    {alteracoes && <p role="status">Cada valor corrigido ou acrescentado tem de constar do excerto, e o excerto da {folhas ? 'folha' : 'página'} indicada.</p>}
+    {alteracoes && <p role="status">Cada valor corrigido ou acrescentado é procurado no documento, a começar pela {folhas ? 'folha' : 'página'} indicada; o excerto passa a ser o do documento.</p>}
 
     {analise.indicadores.length > 0 && <div className="indicadores-ia"><h3>Indicadores calculados pela aplicação</h3>
       <ul>{analise.indicadores.map((i) => <li key={i.id}><span>{i.rotulo}</span><strong>{i.valor}{unidadeTexto(i.unidade)}</strong></li>)}</ul></div>}

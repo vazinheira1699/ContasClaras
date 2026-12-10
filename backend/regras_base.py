@@ -28,12 +28,14 @@ class ValorRegra(BaseModel):
     rotulo: str
     descricao: str = ''
     obrigatorio: bool = False
+    unidade: str = 'EUR'
 
 
 class GrupoRegra(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_]{1,60}$')
     rotulo: str
     descricao: str = ''
+    unidade: str = 'EUR'
 
 
 class Formula(BaseModel):
@@ -100,10 +102,10 @@ def texto_para_ia(r, data):
     if vigor:
         partes.append('ENQUADRAMENTO EM VIGOR:\n' + '\n'.join(f'- {d.diploma}, {d.disposicao}: {d.resumo}' for d in vigor))
     if r.valores:
-        partes.append('VALORES A EXTRAIR (use estes ids):\n' + '\n'.join(
+        partes.append('VALORES A EXTRAIR (campo valores, um campo por id):\n' + '\n'.join(
             f'- {v.id}: {v.rotulo}{" — " + v.descricao if v.descricao else ""}{" (obrigatório)" if v.obrigatorio else " (se existir)"}' for v in r.valores))
     if r.grupos:
-        partes.append('LISTAS DE VALORES (um valor por linha do quadro; id próprio, por exemplo grupo_01; campo grupo com o id da lista):\n'
+        partes.append('LISTAS (campo listas, um campo por id; uma entrada por linha do quadro):\n'
                       + '\n'.join(f'- {g.id}: {g.rotulo} — {g.descricao}' for g in r.grupos))
     if r.cuidados:
         partes.append('CUIDADOS:\n' + '\n'.join(f'- {c}' for c in r.cuidados))

@@ -59,9 +59,18 @@ def tempo_limite(predefinido):
     return valor if valor > 0 else predefinido
 
 
-def erro_modelo():
+def erro_modelo(detalhe=''):
     m = modelo()
-    return f'O Ollama devolveu um erro. Confirme que o modelo {m} está instalado (ollama pull {m}).'
+    texto = f'O Ollama devolveu um erro com o modelo {m}'
+    texto += f': «{detalhe}».' if detalhe else '.'
+    return texto + f' Confirme que o modelo está instalado (ollama pull {m}) e que o computador tem memória livre para ele.'
+
+
+def _detalhe_ollama(resposta):
+    try:
+        return str(resposta.json().get('error') or '')[:300]
+    except Exception:
+        return resposta.text[:300] if resposta is not None else ''
 
 
 def contexto():
@@ -117,17 +126,22 @@ def pedir_json(operacao, versao, pedido, modelo_saida):
             raise HTTPException(503, 'Não foi possível ligar ao Ollama. Abra a aplicação Ollama e carregue o documento de novo.')
         except httpx.TimeoutException:
             raise HTTPException(504, f'O modelo {m} demorou demasiado tempo a responder. Aumente CONTASCLARAS_OLLAMA_TEMPO em backend/.env ou use um modelo mais pequeno.')
-        except httpx.HTTPStatusError:
-            raise HTTPException(502, erro_modelo())
+        except httpx.HTTPStatusError as e:
+            raise HTTPException(502, erro_modelo(_detalhe_ollama(e.response)))
         except (httpx.RequestError, ValueError):
             raise HTTPException(503, 'Não foi possível comunicar com o Ollama.')
+        if corpo.get('done_reason') == 'length':
+            raise HTTPException(502, f'A resposta do modelo {m} ficou incompleta ({operacao}): atingiu o limite de tamanho. '
+                                     'O documento pode ter valores a mais para este modelo; tente de novo ou use as páginas relevantes.')
         try:
             conteudo = corpo['message']['content']
             objeto = modelo_saida.model_validate_json(conteudo)
         except (KeyError, TypeError, ValueError, ValidationError):
             raise HTTPException(502, f'O modelo {m} não devolveu a resposta no formato esperado ({operacao}). Tente de novo.')
+        opcoes = pedido.get('options', {})
         uso = {'modelo': m, 'tokens_entrada': corpo.get('prompt_eval_count'), 'tokens_saida': corpo.get('eval_count'),
-               'segundos': round((corpo.get('total_duration') or 0) / 1e9, 1)}
+               'segundos': round((corpo.get('total_duration') or 0) / 1e9, 1),
+               'contexto': opcoes.get('num_ctx'), 'limite_saida': opcoes.get('num_predict')}
         try:
             ficheiro.parent.mkdir(parents=True, exist_ok=True)
             temporario = ficheiro.with_suffix('.tmp')

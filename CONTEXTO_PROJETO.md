@@ -1000,3 +1000,13 @@ Pedido do utilizador: todos os documentos de autarquias (relatórios financeiros
 - avaliar_modelo_local.py passou a comparar modelos no percurso único contra uma leitura ideal tirada das regras; ia_local_simulada.py simula o Ollama nos testes.
 
 Verificação: testes do backend (incluindo test_documento_ia.py: execução, orçamento, Excel com 308 entidades, valor inventado recusado e corrigido, análise com número não conferido, apresentação, Ollama fechado, tipo sem ficha) e do frontend, lint e build; percurso completo no browser com o Ollama simulado (PDF e Excel). Limite: a qualidade real depende do modelo local e só se mede com testar-modelo-local.cmd no computador do utilizador.
+
+## Primeiro teste com o modelo real e correções — 10 de dezembro de 2026
+
+Resultado do testar-modelo-local.cmd (qwen3:14b, contexto 16384, 84% na placa): tipo certo nos 5 documentos, mas nos PDF nenhum valor principal conferido (13 a 80 valores recusados por documento) e 5 a 23 minutos por documento; no Excel 3/8 principais e 4/4 contas. O qwen3.8:27b ficou a 50% na placa: erro do Ollama nos 4 PDF e 8 valores recusados no Excel. A cache temporária da avaliação foi apagada, por isso as respostas do modelo não ficaram guardadas; causas prováveis, pelo número de valores e pelo tempo: resposta sem limite (até 80 valores com excertos até 600 caracteres, a encher o contexto) e conferência que exigia o excerto copiado à letra.
+
+- ancoragem.py: a conferência deixou de exigir o excerto copiado pela IA. O código procura o número no documento (aceita 1.234,56, 1 234,56 e 1234.56; colunas coladas pela leitura do PDF), escolhe a ocorrência que melhor corresponde à designação e aos números vizinhos (a página indicada só desempata) e retira do documento o excerto mostrado; no Excel junta os cabeçalhos da coluna e a entidade. Página diferente da indicada e valores repetidos sem designação ficam com aviso; zero e números pequenos sem designação são recusados.
+- documento_ia.py: resposta da extração com um campo fixo por valor e por lista da ficha (máximo 20 linhas por lista, excertos até 200 caracteres); limites de resposta (1024, 4096 e 1536 tokens); orçamento de texto com 2,5 caracteres por token; páginas com mais números quando a IA não indica páginas com quadros; aviso quando o pedido ocupa o contexto quase todo.
+- ia_local.py: o erro do Ollama passa a mostrar a mensagem do Ollama; resposta cortada pelo limite dá mensagem própria.
+- avaliar_modelo_local.py: guarda em backend/avaliacao-respostas, por modelo e documento, os pedidos (tokens, tempo), as respostas do modelo, os valores e os recusados.
+- Retiradas da apresentação as frases sobre a IA (diapositivo de fontes e notas das contas), como decidido antes.

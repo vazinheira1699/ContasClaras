@@ -1,7 +1,9 @@
 """Ollama simulado para os testes do percurso único (não é usado pela aplicação).
 
 Responde como uma IA ideal a partir da leitura por regras, que já reconhece os
-documentos de teste. Com erro=True troca um valor, para testar as conferências.
+documentos de teste. Com erro=True troca um valor, para testar as conferências;
+com imperfeito=True responde como um modelo pequeno descuidado (ponto decimal,
+excerto escrito por ele e, num valor em cada três, a página seguinte).
 """
 import json
 import re
@@ -20,9 +22,32 @@ def _cap(codigo):
     return codigo[:2]
 
 
+def _definicao(esquema, no):
+    return esquema['$defs'][no['$ref'].split('/')[-1]] if '$ref' in no else no
+
+
+def adaptar(conteudo, esquema):
+    """Converte a lista de valores para o esquema pedido (campos fixos por tipo de documento)."""
+    propriedades = esquema.get('properties', {})
+    if propriedades.get('valores', {}).get('type') == 'array':
+        return conteudo
+    resposta = {}
+    if 'valores' in propriedades:
+        por_id = {v['id']: v for v in conteudo['valores'] if not v['grupo']}
+        resposta['valores'] = {k: ({'valor': por_id[k]['valor'], 'pagina': por_id[k]['pagina'], 'excerto': por_id[k]['excerto'][:200]}
+                                   if k in por_id else {'valor': '', 'pagina': 0, 'excerto': ''})
+                               for k in _definicao(esquema, propriedades['valores'])['properties']}
+    if 'listas' in propriedades:
+        resposta['listas'] = {k: [{'rotulo': v['rotulo'][:120], 'valor': v['valor'], 'pagina': v['pagina'], 'excerto': v['excerto'][:200]}
+                                  for v in conteudo['valores'] if v['grupo'] == k][:20]
+                              for k in _definicao(esquema, propriedades['listas'])['properties']}
+    resposta['verificacoes'], resposta['observacoes'] = conteudo['verificacoes'][:3], conteudo['observacoes'][:3]
+    return resposta
+
+
 class OllamaSimulado:
-    def __init__(self, erro=False, generico=None):
-        self.erro, self.pedidos, self.generico = erro, [], generico or {}
+    def __init__(self, erro=False, generico=None, imperfeito=False):
+        self.erro, self.pedidos, self.generico, self.imperfeito = erro, [], generico or {}, imperfeito
         self._analises = {}
 
     def _analise(self, nome):
@@ -46,12 +71,23 @@ class OllamaSimulado:
             nome = re.match(r'Ficheiro: (.+)', utilizador)[1].strip()
             conteudo = self.identificacao(nome)
         elif sistema.startswith('Extraia'):
-            conteudo = self.extracao(utilizador, sistema)
+            conteudo = adaptar(self.descuidar(self.extracao(utilizador, sistema)), pedido['format'])
         else:
             f = json.loads(utilizador.split('\n', 1)[1])
             numeros = [v['montante'] for v in f['valores']][:2]
             conteudo = {'titulo': 'Síntese dos valores', 'pontos': [f'Os valores referem-se a {f["periodo"]}.'] + [f'Valor confirmado: {n}.' for n in numeros]}
-        return {'message': {'content': json.dumps(conteudo, ensure_ascii=False)}, 'prompt_eval_count': 1000, 'eval_count': 200, 'total_duration': 2_000_000_000}
+        return {'message': {'content': json.dumps(conteudo, ensure_ascii=False)}, 'done_reason': 'stop',
+                'prompt_eval_count': 1000, 'eval_count': 200, 'total_duration': 2_000_000_000}
+
+    def descuidar(self, conteudo):
+        if not self.imperfeito:
+            return conteudo
+        for i, v in enumerate(conteudo['valores']):
+            v['valor'] = v['valor'].replace(' ', '').replace('.', '').replace(',', '.')
+            v['excerto'] = f"{v['rotulo']}: {v['valor']}"
+            if i % 3 == 2:
+                v['pagina'] += 1
+        return conteudo
 
     # ------------------------------------------------------------ identificação
     def identificacao(self, nome):
