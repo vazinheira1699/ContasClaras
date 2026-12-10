@@ -143,7 +143,13 @@ CONTASCLARAS_OLLAMA_TEMPO=900
 O primeiro valor escolhe o modelo (por omissão `qwen3:14b`); o segundo, opcional,
 aumenta o tempo de espera em segundos para modelos mais lentos. São lidos em cada
 pedido. `CONTASCLARAS_OLLAMA_CONTEXTO` (por omissão 16384 tokens) define quanto texto
-do documento cabe num pedido; aumente-o só se a placa gráfica tiver memória para isso. O modelo tem de estar descarregado (`ollama pull qwen3.8:27b`); o
+do documento cabe num pedido; aumente-o só se a placa gráfica tiver memória para isso.
+
+Numa placa de 12 GB (por exemplo, RTX 5070), o `qwen3:14b` só cabe inteiro na placa
+com a cache do contexto em 8 bits: variáveis do Ollama `OLLAMA_FLASH_ATTENTION=1` e
+`OLLAMA_KV_CACHE_TYPE=q8_0`, e reabrir o Ollama. Em alternativa, use
+`CONTASCLARAS_OLLAMA_CONTEXTO=12288`. Modelos de 27B ou maiores precisam de uma placa
+de 24 GB. O modelo tem de estar descarregado (`ollama pull qwen3.8:27b`); o
 qwen3.8:27b tem cerca de 17 GB e precisa de uma versão recente do Ollama.
 
 Para comparar modelos com os documentos de teste, na pasta `backend`:

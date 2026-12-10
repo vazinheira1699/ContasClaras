@@ -180,6 +180,18 @@ class TestDocumentosPdf(Base):
         self.assertEqual(list(campos), [v.id for v in regras_base.regra('execucao_orcamental').valores])
 
 
+class TestContexto(Base):
+    def test_pedidos_cabem_num_contexto_menor(self):
+        with patch.dict(os.environ, {'CONTASCLARAS_OLLAMA_CONTEXTO': '8192'}):
+            a = self.ler(EXECUCAO)[-1]['analise']
+        self.assertTrue(a['preparado'], a['pendencias'])
+        identificacao, extracao = self.sim.pedidos
+        self.assertEqual(identificacao['options']['num_ctx'], 8192)
+        for pedido, saida in ((identificacao, 1024), (extracao, 4096)):
+            caracteres = sum(len(m['content']) for m in pedido['messages'])
+            self.assertLess(caracteres / 3, 8192 - saida)  # estimativa conservadora para texto com letras
+
+
 class TestModeloPequeno(Base):
     """Respostas como as de um modelo pequeno: outro formato numérico, excerto escrito por ele e página errada."""
 

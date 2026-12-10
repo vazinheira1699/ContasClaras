@@ -1010,3 +1010,4 @@ Resultado do testar-modelo-local.cmd (qwen3:14b, contexto 16384, 84% na placa): 
 - ia_local.py: o erro do Ollama passa a mostrar a mensagem do Ollama; resposta cortada pelo limite dá mensagem própria.
 - avaliar_modelo_local.py: guarda em backend/avaliacao-respostas, por modelo e documento, os pedidos (tokens, tempo), as respostas do modelo, os valores e os recusados.
 - Retiradas da apresentação as frases sobre a IA (diapositivo de fontes e notas das contas), como decidido antes.
+- PC do utilizador: RTX 5070 (12 GB). O qwen3.8:27b não cabe (50% na placa); o qwen3:14b a 16384 tokens ficou a 84%. Recomendado: cache do contexto em 8 bits no Ollama (configurar-ollama.cmd, fora do repositório) ou contexto 12288. O índice da identificação e o texto da extração passam a depender do contexto configurado, para os pedidos caberem sempre.

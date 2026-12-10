@@ -179,10 +179,15 @@ SISTEMA_IDENTIFICACAO = (
     'observacoes: apenas dúvidas reais.\n\nTIPOS CONHECIDOS:\n')
 
 
+def limite_indice():
+    """Caracteres do índice que cabem no pedido de identificação (texto com letras: cerca de 3 por token)."""
+    return min(LIMITE_INDICE, int((ia_local.contexto() - SAIDA_IDENTIFICACAO - 2000) * 3))
+
+
 def indice(doc):
     partes = []
     paginas = [p for p in doc['paginas'] if p['texto'].strip()]
-    limite = max(400, min(LIMITE_INDICE_PAGINA, LIMITE_INDICE // max(1, len(paginas))))
+    limite = max(400, min(LIMITE_INDICE_PAGINA, limite_indice() // max(1, len(paginas))))
     for p in paginas:
         if doc['formato'] == 'xlsx':
             linhas = list(p['linhas'].values())
@@ -325,7 +330,7 @@ def orcamento_caracteres():
 
     Quadros com muitos números gastam cerca de um token por 2 a 3 caracteres; usa-se 2,5.
     """
-    return max(8000, int((ia_local.contexto() - SAIDA_EXTRACAO - 2500) * 2.5))
+    return max(4000, int((ia_local.contexto() - SAIDA_EXTRACAO - 2500) * 2.5))
 
 
 def _numeros_na_pagina(p):
