@@ -225,7 +225,8 @@ def aplicar_moderno(prs, animacoes, tema):
                 for p in shape.text_frame.paragraphs:
                     p.font.name = FONTE
                     p.font.color.rgb = _cor(tema.texto_suave if rodape else tema.texto)
-                    p.space_after = Pt(0)
+                    if not shape.name.startswith('cc-pontos-'):
+                        p.space_after = Pt(0)
                     if titulo:
                         p.font.bold = True
                         p.font.size = Pt(30 if len(shape.text) <= 65 else 26)

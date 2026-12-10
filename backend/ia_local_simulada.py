@@ -1,0 +1,147 @@
+"""Ollama simulado para os testes do percurso único (não é usado pela aplicação).
+
+Responde como uma IA ideal a partir da leitura por regras, que já reconhece os
+documentos de teste. Com erro=True troca um valor, para testar as conferências.
+"""
+import json
+import re
+from decimal import Decimal
+from pathlib import Path
+
+from execucao_automatica import analisar_execucao
+from identificacao import normalizar
+from leitura_pdf import ler_documento
+from orcamento_automatico import analisar_orcamento
+
+PASTA = Path(__file__).resolve().parents[1] / 'documentos-teste'
+
+
+def _cap(codigo):
+    return codigo[:2]
+
+
+class OllamaSimulado:
+    def __init__(self, erro=False, generico=None):
+        self.erro, self.pedidos, self.generico = erro, [], generico or {}
+        self._analises = {}
+
+    def _analise(self, nome):
+        if nome not in self._analises:
+            f = PASTA / nome
+            if nome.lower().endswith('.xlsx'):
+                self._analises[nome] = ('xlsx', f.read_bytes())
+            else:
+                from main import app, converter_montante, formatar_decimal
+                d = ler_documento(f.read_bytes(), nome)
+                v = next(r.endpoint for r in app.routes if r.path == '/validar-execucao')
+                tipos = d['identificacao']['tipos']
+                a = analisar_execucao(d, converter_montante, formatar_decimal, v) if tipos == ['execucao'] else analisar_orcamento(d) if tipos == ['orcamento'] else None
+                self._analises[nome] = (tipos, d, a)
+        return self._analises[nome]
+
+    def __call__(self, pedido):
+        self.pedidos.append(pedido)
+        sistema, utilizador = pedido['messages'][0]['content'], pedido['messages'][-1]['content']
+        if sistema.startswith('Identifique'):
+            nome = re.match(r'Ficheiro: (.+)', utilizador)[1].strip()
+            conteudo = self.identificacao(nome)
+        elif sistema.startswith('Extraia'):
+            conteudo = self.extracao(utilizador, sistema)
+        else:
+            f = json.loads(utilizador.split('\n', 1)[1])
+            numeros = [v['montante'] for v in f['valores']][:2]
+            conteudo = {'titulo': 'Síntese dos valores', 'pontos': [f'Os valores referem-se a {f["periodo"]}.'] + [f'Valor confirmado: {n}.' for n in numeros]}
+        return {'message': {'content': json.dumps(conteudo, ensure_ascii=False)}, 'prompt_eval_count': 1000, 'eval_count': 200, 'total_duration': 2_000_000_000}
+
+    # ------------------------------------------------------------ identificação
+    def identificacao(self, nome):
+        vazio = {'pagina': 0, 'excerto': ''}
+        if nome in self.generico:
+            return self.generico[nome]['identificacao']
+        if nome.lower().endswith('.xlsx'):
+            return {'regra_id': 'balanco', 'tipo_documento': 'Balanço', 'entidade': '', 'fonte_entidade': vazio,
+                    'periodo': 'Período Mensal Após Apuramento de Resultados / 2025', 'data_referencia': '',
+                    'fonte_periodo': {'pagina': 1, 'excerto': 'C5 = Período Mensal Após Apuramento de Resultados / 2025'},
+                    'paginas_relevantes': [1, 2], 'varias_entidades': True, 'coluna_entidades': 'C', 'linha_cabecalho': 9, 'observacoes': []}
+        tipos, d, a = self._analise(nome)
+        secoes = d['identificacao']['secoes']
+        if tipos == ['execucao']:
+            dados = a['resumo']['dados']
+            paginas = sorted(set(a['resumo']['paginas']) | {p for t in ('receitas', 'despesas') for p in a['categorias'][t]['paginas']})
+            return {'regra_id': 'execucao_orcamental', 'tipo_documento': 'Informação da situação financeira',
+                    'entidade': dados['entidade'], 'fonte_entidade': dados['fonte_entidade'],
+                    'periodo': 'até ' + '/'.join(reversed(dados['data_referencia'].split('-'))), 'data_referencia': dados['data_referencia'],
+                    'fonte_periodo': dados['fonte_data'], 'paginas_relevantes': paginas, 'varias_entidades': False,
+                    'coluna_entidades': '', 'linha_cabecalho': 0, 'observacoes': []}
+        g = a['grupos']
+        paginas = sorted({p for t in g.values() for p in t['paginas']} | ({a['comparacao']['fonte']['pagina']} if a['comparacao'] else set()))
+        return {'regra_id': 'orcamento_inicial', 'tipo_documento': 'Orçamento inicial', 'entidade': a['entidade']['valor'],
+                'fonte_entidade': a['entidade']['fonte'], 'periodo': str(a['ano']), 'data_referencia': f'{a["ano"]}-12-31',
+                'fonte_periodo': a['fontes_ano'][0], 'paginas_relevantes': paginas, 'varias_entidades': False,
+                'coluna_entidades': '', 'linha_cabecalho': 0, 'observacoes': []}
+
+    # ------------------------------------------------------------ extração
+    def extracao(self, utilizador, sistema):
+        for nome, g in self.generico.items():
+            if g['marca'] in utilizador:
+                return g['extracao']
+        if '=== FOLHA' in utilizador:
+            return self.extracao_excel(utilizador)
+        nome = next(n for n, v in self._analises.items() if v[0] != 'xlsx' and v[2] and self._e_deste(v, utilizador))
+        tipos, d, a = self._analises[nome]
+        valores = []
+        if tipos == ['execucao']:
+            dados = a['resumo']['dados']
+            mapa = {'receita_prevista': 'receita_prevista', 'receita_cobrada': 'receita_cobrada', 'saldo_anterior': 'saldo_anterior',
+                    'despesa_dotacoes': 'dotacoes_despesa', 'despesa_paga': 'despesa_paga', 'saldo_execucao': 'saldo_execucao'}
+            for novo, antigo in mapa.items():
+                c = dados['campos'][antigo]
+                valores.append({'id': novo, 'rotulo': novo.replace('_', ' '), 'valor': c['valor'], 'unidade': 'EUR', 'grupo': '',
+                                'pagina': c['fonte']['pagina'], 'excerto': c['fonte']['excerto']})
+            for tipo, grupo in (('receitas', 'receita_cobrada_capitulo'), ('despesas', 'despesa_paga_capitulo')):
+                for r in a['categorias'][tipo]['rubricas']:
+                    valores.append({'id': f'{grupo}_{_cap(r["codigo"])}', 'rotulo': f'{_cap(r["codigo"])} {r["designacao"]}', 'valor': r['executado'],
+                                    'unidade': 'EUR', 'grupo': grupo, 'pagina': r['fonte']['pagina'], 'excerto': r['fonte']['excerto']})
+        else:
+            g = a['grupos']
+            for novo, tipo in (('receita_total_prevista', 'receitas'), ('despesa_total_prevista', 'despesas')):
+                t = g[tipo]['total']
+                valores.append({'id': novo, 'rotulo': novo.replace('_', ' '), 'valor': t['valor'], 'unidade': 'EUR', 'grupo': '',
+                                'pagina': t['fonte']['pagina'], 'excerto': t['fonte']['excerto']})
+            for tipo, grupo in (('receitas', 'receita_prevista_capitulo'), ('despesas', 'despesa_prevista_capitulo')):
+                for r in g[tipo]['rubricas']:
+                    valores.append({'id': f'{grupo}_{r["codigo"]}', 'rotulo': f'{r["codigo"]} {r["designacao"]}', 'valor': r['valor'],
+                                    'unidade': 'EUR', 'grupo': grupo, 'pagina': r['fonte']['pagina'], 'excerto': r['fonte']['excerto']})
+            if a['comparacao']:
+                c = a['comparacao']
+                valores.append({'id': 'orcamento_anterior_total', 'rotulo': f'Orçamento inicial de {c["ano_anterior"]}', 'valor': c['anterior'],
+                                'unidade': 'EUR', 'grupo': '', 'pagina': c['fonte']['pagina'], 'excerto': c['fonte']['excerto']})
+        if self.erro:
+            valores[1]['valor'] = '1 111,11'
+        return {'valores': valores, 'verificacoes': [], 'observacoes': []}
+
+    def _e_deste(self, analise, utilizador):
+        tipos, d, a = analise
+        if tipos == ['execucao']:
+            p = a['resumo']['paginas'][0]
+        else:
+            p = a['grupos']['receitas']['paginas'][0]
+        trecho = d['paginas'][p - 1]['texto'][:300]
+        return trecho in utilizador
+
+    def extracao_excel(self, utilizador):
+        import balanco_excel as b
+        conteudo = (PASTA / 'BLC_2025_19.10.2026.xlsx').read_bytes()
+        nome_entidade = re.search(r'C\d+ = ([^|\n]+?) \| D\d+ = \d{9}', utilizador.split('=== FOLHA 2')[0])[1].strip()
+        catalogo = b.analisar_balanco_excel(conteudo, 'BLC.xlsx')['entidades']
+        nif = next(e['nif'] for e in catalogo if normalizar(e['designacao']) == normalizar(nome_entidade))
+        a = b.analisar_balanco_excel(conteudo, 'BLC.xlsx', nif)
+        folhas = {'Sheet1': 1, 'Sheet2': 2}
+        valores = []
+        for chave, c in a['balanco']['campos'].items():
+            secao = utilizador.split(f'=== FOLHA {folhas[c["fonte"]["folha"]]} ')[1].split('=== FOLHA ')[0]
+            linha = next(l for l in secao.splitlines() if c['fonte']['celula'] + ' = ' in l)
+            excerto = next(p for p in linha.split(' | ') if p.startswith(c['fonte']['celula'] + ' = '))
+            valores.append({'id': chave, 'rotulo': c['designacao'], 'valor': c['valor'], 'unidade': 'EUR', 'grupo': '',
+                            'pagina': folhas[c['fonte']['folha']], 'excerto': excerto})
+        return {'valores': valores, 'verificacoes': [], 'observacoes': []}

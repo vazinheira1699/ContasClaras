@@ -838,3 +838,6 @@ criar_rotas(app, ler_pdf, converter_montante, formatar_decimal)
 
 from orcamento_automatico import criar_rotas_orcamento_auto
 criar_rotas_orcamento_auto(app, ler_pdf)
+
+from documento_ia_rotas import criar_rotas_documento_ia
+criar_rotas_documento_ia(app)

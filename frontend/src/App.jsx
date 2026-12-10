@@ -13,6 +13,7 @@ import OrcamentoAutomatico from './OrcamentoAutomatico'
 import ExecucaoAutomatica from './ExecucaoAutomatica'
 import CabecalhoProjeto, { IconeProjeto } from './CabecalhoProjeto'
 import BalancoExcel from './BalancoExcel'
+import DocumentoIA from './DocumentoIA'
 import EstiloApresentacao from './EstiloApresentacao'
 import { ESTILO_INICIAL, estiloParaNovoDocumento, estiloParaPedido } from './estiloApresentacaoProjeto'
 import { conferirConteudoDocumento, formatoDocumento, prepararBalancoExcel } from './documentoEntrada'
@@ -194,6 +195,9 @@ function App() {
   const [totais, setTotais] = useState(null)
   const [validacao, setValidacao] = useState(null)
   const [aArrastar, setAArrastar] = useState(false)
+  // Percurso único (IA local) por omissão; o percurso anterior fica disponível enquanto o novo é testado.
+  const [percursoAnterior, setPercursoAnterior] = useState(false)
+  const [documentoIA, setDocumentoIA] = useState(null)
 
   async function fazerPedido(url, pdf = ficheiro) {
     const dados = new FormData()
@@ -261,6 +265,13 @@ function App() {
     let formato
     try { formato = formatoDocumento(pdf) }
     catch (e) { setErro(e.message); return }
+    if (!percursoAnterior) {
+      setErro(''); setFicheiro(pdf); setEstilo(estiloParaNovoDocumento); setDocumento(null); setBalancoExcel(null); setHashPdf('')
+      try { await conferirConteudoDocumento(pdf, formato) } catch (e) { setErro(e.message); return }
+      setDocumentoIA({ ficheiro: pdf, chave: Date.now() })
+      return
+    }
+    setDocumentoIA(null)
     const controlo = new AbortController()
     controloLeitura.current = controlo
     setProgressoLeitura(null)
@@ -751,7 +762,7 @@ function App() {
           if (inputPdf.current) inputPdf.current.files = e.dataTransfer.files
           lerPDF(null, ficheiros[0])
         }}>
-        <div className="cabecalho-carregamento"><span className="icone-carregamento"><IconeProjeto nome="carregar" /></span><div><p className="sobretitulo">01 / DOCUMENTO DE ORIGEM</p><h2>{documentoInterface ? 'Continuar com outro documento' : 'O ponto de partida é o documento.'}</h2><p>Arraste um PDF ou Excel .xlsx para esta área ou selecione um ficheiro. A aplicação identifica o percurso de leitura.</p></div></div>
+        <div className="cabecalho-carregamento"><span className="icone-carregamento"><IconeProjeto nome="carregar" /></span><div><p className="sobretitulo">01 / DOCUMENTO DE ORIGEM</p><h2>{documentoInterface ? 'Continuar com outro documento' : 'O ponto de partida é o documento.'}</h2><p>Arraste um PDF ou Excel .xlsx para esta área ou selecione um ficheiro. {percursoAnterior ? 'A aplicação identifica o percurso de leitura.' : 'A IA local identifica o documento e extrai os valores para confirmar.'}</p></div></div>
         <label htmlFor="pdf">Selecione o documento (PDF ou Excel .xlsx)</label>
 
         <input
@@ -764,14 +775,17 @@ function App() {
           onChange={(evento) => { const pdf = evento.target.files?.[0]; if (pdf) lerPDF(null, pdf) }}
         />
 
-        <div className="rodape-carregamento"><p id="nota-carregamento"><IconeProjeto nome="verificar" />PDF até 60 MB · Excel até 10 MB · Leitura local e automática.</p><button
+        <div className="rodape-carregamento"><p id="nota-carregamento"><IconeProjeto nome="verificar" />PDF até 60 MB · Excel até 10 MB · {percursoAnterior ? 'Leitura local e automática.' : 'Lido pela IA local, neste computador.'}</p><button
           type="submit"
           disabled={!ficheiro || Boolean(ocupado)}
         >
           {ocupado === 'leitura' ? 'A preparar documento…' : documentoInterface ? 'Ler novamente' : 'Ler documento'}
         </button></div>
+        <label className="percurso-anterior"><input type="checkbox" checked={percursoAnterior} disabled={Boolean(ocupado)}
+          onChange={(e) => { setPercursoAnterior(e.target.checked); setDocumentoIA(null); setDocumento(null); setBalancoExcel(null) }} />Usar o percurso anterior (leitura por tipo de documento, sem IA na identificação)</label>
       </form>
-      {ocupado && <div className="atividade-projeto" role="status"><span aria-hidden="true" />{ocupado === 'leitura' ? 'A preparar o documento…' : ocupado.includes('powerpoint') ? 'A conferir os dados e a gerar a apresentação…' : 'Operação em curso. Aguarde a conclusão antes de continuar.'}</div>}
+      {documentoIA && !percursoAnterior && <DocumentoIA key={documentoIA.chave} ficheiro={documentoIA.ficheiro} estilo={estilo} setEstilo={setEstilo} setOcupadoApp={setOcupado} />}
+      {ocupado && ocupado !== 'documento-ia' && <div className="atividade-projeto" role="status"><span aria-hidden="true" />{ocupado === 'leitura' ? 'A preparar o documento…' : ocupado.includes('powerpoint') ? 'A conferir os dados e a gerar a apresentação…' : 'Operação em curso. Aguarde a conclusão antes de continuar.'}</div>}
       {ocupado === 'leitura' && <section className="progresso-projeto" aria-label="Preparação do documento" aria-busy="true">
         <p role="status">{progressoLeitura
           ? progressoLeitura.fase === 'reconhecimento'

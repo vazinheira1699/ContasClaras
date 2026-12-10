@@ -1,0 +1,151 @@
+{
+  "id": "orcamento_inicial",
+  "nome": "Orçamento inicial / documentos previsionais (autarquia local)",
+  "revisto_em": "2026-12-10",
+  "descricao": "Orçamento aprovado para um ano: receitas e despesas previstas por classificação económica, com totais iguais.",
+  "indicadores_tipo": [
+    "orçamento inicial",
+    "orçamento",
+    "documentos previsionais",
+    "opções do plano",
+    "proposta de orçamento",
+    "receita prevista",
+    "dotação inicial"
+  ],
+  "enquadramento": [
+    {
+      "diploma": "Lei n.º 73/2013, de 3 de setembro (regime financeiro das autarquias locais e das entidades intermunicipais)",
+      "disposicao": "art. 40.º, n.º 1",
+      "resumo": "Os orçamentos preveem as receitas necessárias para cobrir todas as despesas: receita total prevista = despesa total prevista.",
+      "em_vigor_desde": "2014-01-01",
+      "em_vigor_ate": null,
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/lei/73-2013-499528"
+    },
+    {
+      "diploma": "Lei n.º 73/2013, de 3 de setembro (regime financeiro das autarquias locais e das entidades intermunicipais)",
+      "disposicao": "art. 40.º (equilíbrio orçamental)",
+      "resumo": "Os orçamentos preveem as receitas necessárias para cobrir todas as despesas (n.º 1). Em cada ano, a receita corrente bruta cobrada deve ser pelo menos igual à despesa corrente acrescida das amortizações médias de empréstimos de médio e longo prazo (n.º 2); o saldo da gerência anterior não é receita corrente nem de capital. Um défice inferior a 5 % das receitas correntes tem de ser compensado no ano seguinte (n.º 3). Mede-se no ano completo: um período parcial não permite concluir sobre o cumprimento.",
+      "em_vigor_desde": "2014-01-01",
+      "em_vigor_ate": null,
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/lei/73-2013-499528"
+    },
+    {
+      "diploma": "POCAL, ponto 3.3 — regras previsionais (redação do Decreto-Lei n.º 84-A/2002), mantido em vigor pelo art. 17.º do Decreto-Lei n.º 192/2015",
+      "disposicao": "ponto 3.3.1",
+      "resumo": "Regras previsionais na elaboração do orçamento; por exemplo, os impostos, taxas e tarifas inscritos não podem ser superiores a metade das cobranças dos últimos 24 meses que precedem o mês da elaboração. A aplicação só pode afirmar o cumprimento se o documento apresentar esses dados.",
+      "em_vigor_desde": "2017-01-01",
+      "em_vigor_ate": null,
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/decreto-lei/84-a-2002-150946"
+    },
+    {
+      "diploma": "Decreto-Lei n.º 192/2015, de 11 de setembro (SNC-AP)",
+      "disposicao": "NCP 26 — demonstrações previsionais",
+      "resumo": "O orçamento (enquadrado num plano orçamental plurianual) e o plano plurianual de investimentos são demonstrações previsionais.",
+      "em_vigor_desde": "2017-01-01",
+      "em_vigor_ate": null,
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/decreto-lei/192-2015-70262478"
+    },
+    {
+      "diploma": "Lei n.º 42/2026, de 7 de agosto (regime excecional e temporário — calamidade da tempestade Kristin)",
+      "disposicao": "arts. 1.º a 12.º",
+      "resumo": "Nos concelhos abrangidos pela declaração de situação de calamidade da tempestade Kristin (RCM n.º 15-B/2026), a despesa feita exclusivamente por causa da calamidade e a perda de receita por isenções de taxas, preços e tarifas não contam para a regra do n.º 2 do art. 40.º da Lei n.º 73/2013. Produz efeitos desde 28/01/2026 e cessa a 31/12/2026. Só se aplica se o documento indicar que a entidade está abrangida.",
+      "em_vigor_desde": "2026-01-28",
+      "em_vigor_ate": "2026-12-31",
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/lei/42-2026-1154789324"
+    }
+  ],
+  "valores": [
+    {
+      "id": "receita_total_prevista",
+      "rotulo": "Receita total prevista",
+      "descricao": "Total do orçamento da receita.",
+      "obrigatorio": true
+    },
+    {
+      "id": "despesa_total_prevista",
+      "rotulo": "Despesa total prevista",
+      "descricao": "Total do orçamento da despesa.",
+      "obrigatorio": true
+    },
+    {
+      "id": "receita_corrente_prevista",
+      "rotulo": "Receita corrente prevista",
+      "descricao": "Se o documento a apresentar.",
+      "obrigatorio": false
+    },
+    {
+      "id": "despesa_corrente_prevista",
+      "rotulo": "Despesa corrente prevista",
+      "descricao": "Se o documento a apresentar.",
+      "obrigatorio": false
+    },
+    {
+      "id": "receita_capital_prevista",
+      "rotulo": "Receita de capital prevista",
+      "descricao": "Se o documento a apresentar.",
+      "obrigatorio": false
+    },
+    {
+      "id": "despesa_capital_prevista",
+      "rotulo": "Despesa de capital prevista",
+      "descricao": "Se o documento a apresentar.",
+      "obrigatorio": false
+    },
+    {
+      "id": "orcamento_anterior_total",
+      "rotulo": "Orçamento inicial do ano anterior (total)",
+      "descricao": "Só se o documento comparar com o orçamento inicial do ano anterior.",
+      "obrigatorio": false
+    }
+  ],
+  "grupos": [
+    {
+      "id": "receita_prevista_capitulo",
+      "rotulo": "Receita prevista por capítulo",
+      "descricao": "Um valor por capítulo económico da receita; o rótulo inclui o código e o nome."
+    },
+    {
+      "id": "despesa_prevista_capitulo",
+      "rotulo": "Despesa prevista por capítulo",
+      "descricao": "Um valor por agrupamento económico da despesa; o rótulo inclui o código e o nome."
+    }
+  ],
+  "verificacoes": [
+    {
+      "descricao": "Receita total prevista = despesa total prevista (art. 40.º, n.º 1, da Lei n.º 73/2013)",
+      "formula": "receita_total_prevista = despesa_total_prevista"
+    },
+    {
+      "descricao": "Soma da receita prevista por capítulo = receita total prevista",
+      "formula": "soma(receita_prevista_capitulo) = receita_total_prevista"
+    },
+    {
+      "descricao": "Soma da despesa prevista por capítulo = despesa total prevista",
+      "formula": "soma(despesa_prevista_capitulo) = despesa_total_prevista"
+    }
+  ],
+  "indicadores": [
+    {
+      "id": "variacao_orcamento",
+      "rotulo": "Variação face ao orçamento inicial anterior",
+      "formula": "(receita_total_prevista - orcamento_anterior_total) / orcamento_anterior_total * 100",
+      "unidade": "%"
+    },
+    {
+      "id": "margem_corrente_prevista",
+      "rotulo": "Receita corrente − despesa corrente prevista",
+      "formula": "receita_corrente_prevista - despesa_corrente_prevista",
+      "unidade": "EUR"
+    }
+  ],
+  "analise": [
+    "Apresentar o total do orçamento e o equilíbrio entre receita e despesa previstas.",
+    "Indicar os capítulos com maior peso na receita e na despesa.",
+    "Se o documento comparar com o ano anterior, referir a variação do total."
+  ],
+  "cuidados": [
+    "Valores previstos não são cobranças nem pagamentos.",
+    "Não concluir sobre o cumprimento do n.º 2 do art. 40.º sem as amortizações médias de empréstimos.",
+    "Não atribuir causas a variações que o documento não explique."
+  ]
+}

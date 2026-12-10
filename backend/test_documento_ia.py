@@ -1,0 +1,196 @@
+"""Percurso único com um Ollama simulado (respostas ideais tiradas da leitura por regras)."""
+import json
+import os
+import tempfile
+import unittest
+from datetime import date
+from decimal import Decimal as D
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import pymupdf
+from fastapi.testclient import TestClient
+from pptx import Presentation
+
+import formulas
+import ia_local
+import ia_local_simulada
+import regras_base
+from main import app
+
+PASTA = Path(__file__).resolve().parents[1] / 'documentos-teste'
+EXECUCAO, ORCAMENTO, EXCEL = 'RF 24102025.pdf', 'Orcamento Inicial 2024.pdf', 'BLC_2025_19.10.2026.xlsx'
+
+
+def pdf_sintetico(linhas):
+    doc = pymupdf.open()
+    pagina = doc.new_page()
+    pagina.insert_text((50, 60), '\n'.join(linhas), fontsize=10)
+    return doc.tobytes()
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.cache = tempfile.TemporaryDirectory()
+        self.addCleanup(self.cache.cleanup)
+        e = patch.dict(os.environ, {'CONTASCLARAS_CACHE_IA_LOCAL': self.cache.name})
+        e.start(); self.addCleanup(e.stop)
+        self.sim = ia_local_simulada.OllamaSimulado()
+        p = patch.object(ia_local, '_enviar', self.sim)
+        p.start(); self.addCleanup(p.stop)
+        self.c = TestClient(app)
+
+    def ficheiro(self, nome, conteudo=None):
+        return {'ficheiro': (nome, conteudo if conteudo is not None else (PASTA / nome).read_bytes())}
+
+    def ler(self, nome, conteudo=None, entidade=None):
+        r = self.c.post('/documento-ia/ler', files=self.ficheiro(nome, conteudo), data={'entidade': entidade} if entidade else {})
+        self.assertEqual(r.status_code, 200)
+        return [json.loads(l) for l in r.text.splitlines() if l.strip()]
+
+    def revisao(self, a, **extra):
+        valores = [{'id': v['id'], 'rotulo': v['rotulo'], 'valor': v['valor'], 'unidade': v['unidade'], 'grupo': v['grupo'],
+                    'pagina': v['fonte']['pagina'], 'excerto': v['fonte']['excerto']} for v in a['valores']]
+        return {'assinatura_origem': a.get('assinatura_origem', a['assinatura']), 'data_submissao': a['data_submissao'],
+                'entidade': a.get('entidade_escolhida'), 'valores': valores, **extra}
+
+
+class TestFormulasERegras(unittest.TestCase):
+    def test_formulas(self):
+        v = {'a': D('10.00'), 'b': D('5.50'), 'c': D('4.50')}
+        self.assertEqual(formulas.verificar('a - b = c', v, {})['estado'], 'coincide')
+        self.assertEqual(formulas.verificar('soma(g) = a', v, {'g': [D('6'), D('4')]})['estado'], 'coincide')
+        self.assertEqual(formulas.verificar('a = b', v, {})['estado'], 'difere')
+        self.assertEqual(formulas.verificar('x = a', v, {})['estado'], 'nao_aplicavel')
+        self.assertEqual(formulas.verificar('__import__("os") = a', v, {})['estado'], 'invalida')
+        self.assertIsNone(formulas.calcular_indicador('a / (b - b)', v, {}))
+        self.assertEqual(formulas.ids_da_formula('soma(grupo_x) + a = b'), (['a', 'b'], ['grupo_x']))
+
+    def test_regras_em_vigor_na_data_de_submissao(self):
+        r = regras_base.regra('execucao_orcamental')
+        diplomas = lambda d: ' '.join(x.diploma for x in regras_base.em_vigor(r, d))
+        self.assertIn('42/2026', diplomas(date(2026, 12, 10)))
+        self.assertNotIn('42/2026', diplomas(date(2027, 1, 1)))
+        self.assertIn('generico', regras_base.todas())
+        self.assertEqual(regras_base.regra('inexistente').id, 'generico')
+        texto = regras_base.texto_para_ia(r, date(2026, 12, 10))
+        self.assertIn('receita_cobrada', texto)
+        self.assertIn('10/12/2026', texto)
+
+
+@unittest.skipUnless((PASTA / EXECUCAO).exists() and (PASTA / ORCAMENTO).exists(), 'documentos de teste privados indisponíveis')
+class TestDocumentosPdf(Base):
+    def test_execucao_identificada_extraida_e_conferida(self):
+        eventos = self.ler(EXECUCAO)
+        self.assertEqual([e['fase'] for e in eventos if e['tipo'] == 'progresso'][-3:], ['identificacao', 'extracao', 'conferencia'])
+        a = eventos[-1]['analise']
+        self.assertEqual(a['identificacao']['regra_id'], 'execucao_orcamental')
+        self.assertTrue(a['preparado'], a['pendencias'])
+        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 3)
+        self.assertEqual({i['id'] for i in a['indicadores']}, {'taxa_execucao_receita', 'taxa_execucao_despesa'})
+        self.assertTrue(all(v['estado'] == 'conferido' for v in a['valores']))
+        self.assertEqual(a['uso_ia']['novas'], 2)
+        de_novo = self.ler(EXECUCAO)[-1]['analise']
+        self.assertEqual(de_novo['uso_ia']['novas'], 0)  # mesmas respostas, vindas da cache
+        self.assertEqual(de_novo['assinatura'], a['assinatura'])
+        self.assertEqual(len(self.sim.pedidos), 2)
+
+    def test_orcamento_com_equilibrio_e_variacao(self):
+        a = self.ler(ORCAMENTO)[-1]['analise']
+        self.assertEqual(a['identificacao']['regra_id'], 'orcamento_inicial')
+        self.assertTrue(a['preparado'], a['pendencias'])
+        self.assertIn('Receita total prevista = despesa total prevista', a['verificacoes'][0]['descricao'])
+        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 3)
+        self.assertEqual(a['indicadores'][0]['id'], 'variacao_orcamento')
+
+    def test_valor_errado_fica_por_corrigir_e_revisao_confere_na_fonte(self):
+        self.sim.erro = True
+        a = self.ler(EXECUCAO)[-1]['analise']
+        self.assertFalse(a['preparado'])
+        self.assertIn('1 111,11', a['pendencias'][0])
+        correto = ia_local_simulada.OllamaSimulado()  # sem erro, para obter o valor certo
+        correto.identificacao(EXECUCAO)
+        certo = correto.extracao(self.sim.pedidos[-1]['messages'][-1]['content'], '')['valores'][1]['valor']
+        rev = self.revisao(a)
+        rev['valores'][1]['valor'] = certo
+        b = self.c.post('/documento-ia/rever', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(rev)}).json()
+        self.assertTrue(b['preparado'], b['pendencias'])
+        self.assertEqual(b['alteracoes'], ['corrigido: ' + rev['valores'][1]['rotulo']])
+        rev['valores'][1]['valor'] = '1 234,56'
+        c = self.c.post('/documento-ia/rever', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(rev)}).json()
+        self.assertFalse(c['preparado'])
+
+    def test_analise_e_apresentacao(self):
+        a = self.ler(EXECUCAO)[-1]['analise']
+        rev = self.revisao(a, assinatura=a['assinatura'])
+        t = self.c.post('/documento-ia/analise', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(rev)}).json()
+        self.assertEqual(t['numeros_nao_conferidos'], [])
+        exportar = {**rev, 'confirmado': False, 'analise': {'titulo': t['titulo'], 'pontos': t['pontos']}}
+        r = self.c.post('/documento-ia/apresentacao', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(exportar)})
+        self.assertEqual(r.status_code, 400)
+        exportar['confirmado'] = True
+        exportar['analise']['pontos'].append('Um valor de 123 456,78 € que não consta.')
+        r = self.c.post('/documento-ia/apresentacao', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(exportar)})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('123 456,78', r.json()['detail'])
+        exportar['analise']['numeros_confirmados'] = True
+        r = self.c.post('/documento-ia/apresentacao', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(exportar)})
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        titulos = [next((s.text_frame.text for s in sl.shapes if s.has_text_frame and s.text_frame.text.strip()), '') for sl in Presentation(BytesIO(r.content)).slides]
+        self.assertEqual(titulos[0], 'Informação da situação financeira')
+        for esperado in ('Valores principais', 'Indicadores calculados', 'Síntese dos valores', 'Contas conferidas', 'Fontes, regras e limites'):
+            self.assertIn(esperado, titulos)
+        exportar['assinatura'] = '0' * 64
+        self.assertEqual(self.c.post('/documento-ia/apresentacao', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(exportar)}).status_code, 409)
+
+    def test_ollama_fechado(self):
+        def sem_ligacao(pedido):
+            raise httpx.ConnectError('recusada')
+        with patch.object(ia_local, '_enviar', sem_ligacao):
+            fim = self.ler(EXECUCAO)[-1]
+        self.assertEqual(fim['tipo'], 'erro')
+        self.assertIn('Abra a aplicação Ollama', fim['mensagem'])
+
+
+@unittest.skipUnless((PASTA / EXCEL).exists(), 'Excel de teste indisponível')
+class TestExcel(Base):
+    def test_escolha_da_entidade_e_balanco(self):
+        primeiro = self.ler(EXCEL)[-1]
+        self.assertEqual(primeiro['tipo'], 'escolher_entidade')
+        self.assertIn('ABRANTES', primeiro['opcoes'])
+        a = self.ler(EXCEL, entidade='ABRANTES')[-1]['analise']
+        self.assertEqual(a['identificacao']['regra_id'], 'balanco')
+        self.assertTrue(a['preparado'], a['pendencias'])
+        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 4)
+        self.assertEqual(a['entidade_escolhida'], 'ABRANTES')
+        self.assertEqual(self.ler(EXCEL, entidade='NÃO EXISTE')[-1]['tipo'], 'erro')
+
+
+class TestDocumentoGenerico(Base):
+    def test_tipo_sem_regras_com_conta_proposta_pela_ia(self):
+        conteudo = pdf_sintetico(['Relatório de atividades da Associação Exemplo', 'Ano 2026', 'Quotas 100,00', 'Donativos 200,00', 'Total das receitas 300,00'])
+        vazio = {'pagina': 1, 'excerto': 'Associação Exemplo'}
+        self.sim.generico = {'atividades.pdf': {
+            'marca': 'Associação Exemplo',
+            'identificacao': {'regra_id': 'generico', 'tipo_documento': 'Relatório de atividades', 'entidade': 'Associação Exemplo',
+                              'fonte_entidade': vazio, 'periodo': 'Ano 2026', 'data_referencia': '', 'fonte_periodo': {'pagina': 1, 'excerto': 'Ano 2026'},
+                              'paginas_relevantes': [1], 'varias_entidades': False, 'coluna_entidades': '', 'linha_cabecalho': 0, 'observacoes': []},
+            'extracao': {'valores': [
+                {'id': 'quotas', 'rotulo': 'Quotas', 'valor': '100,00', 'unidade': 'EUR', 'grupo': 'receitas', 'pagina': 1, 'excerto': 'Quotas 100,00'},
+                {'id': 'donativos', 'rotulo': 'Donativos', 'valor': '200,00', 'unidade': 'EUR', 'grupo': 'receitas', 'pagina': 1, 'excerto': 'Donativos 200,00'},
+                {'id': 'total_receitas', 'rotulo': 'Total das receitas', 'valor': '300,00', 'unidade': 'EUR', 'grupo': '', 'pagina': 1, 'excerto': 'Total das receitas 300,00'}],
+                'verificacoes': [{'descricao': 'Soma das receitas = total', 'formula': 'soma(receitas) = total_receitas'},
+                                 {'descricao': 'Conta com id desconhecido', 'formula': 'inventado = total_receitas'}],
+                'observacoes': []}}}
+        a = self.ler('atividades.pdf', conteudo)[-1]['analise']
+        self.assertEqual(a['identificacao']['regra_id'], 'generico')
+        self.assertTrue(a['preparado'], a['pendencias'])
+        self.assertEqual([(v['descricao'], v['estado'], v['origem']) for v in a['verificacoes']], [('Soma das receitas = total', 'coincide', 'ia')])
+        self.assertIn('sem_regras', [x['codigo'] for x in a['alertas']])
+        self.assertEqual(a['regras']['enquadramento'], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

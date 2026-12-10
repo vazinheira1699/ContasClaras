@@ -1,0 +1,19 @@
+{
+  "id": "generico",
+  "nome": "Outro documento financeiro",
+  "revisto_em": "2026-12-10",
+  "descricao": "Documento sem regras específicas na base: a IA escolhe os valores relevantes e a aplicação só confirma que constam da fonte.",
+  "indicadores_tipo": [],
+  "enquadramento": [],
+  "valores": [],
+  "grupos": [],
+  "verificacoes": [],
+  "indicadores": [],
+  "analise": [
+    "Descrever apenas o que os valores extraídos mostram."
+  ],
+  "cuidados": [
+    "Não há regras específicas para este tipo de documento na base: não afirmar cumprimento ou incumprimento legal.",
+    "Não atribuir causas nem fazer juízos sobre a gestão."
+  ]
+}

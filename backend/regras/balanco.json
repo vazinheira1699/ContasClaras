@@ -1,0 +1,129 @@
+{
+  "id": "balanco",
+  "nome": "Balanço (SNC-AP)",
+  "revisto_em": "2026-12-10",
+  "descricao": "Posição patrimonial numa data: ativo, património líquido e passivo.",
+  "indicadores_tipo": [
+    "balanço",
+    "ativo",
+    "passivo",
+    "património líquido",
+    "demonstrações financeiras"
+  ],
+  "enquadramento": [
+    {
+      "diploma": "Decreto-Lei n.º 192/2015, de 11 de setembro (SNC-AP)",
+      "disposicao": "NCP 1 — Estrutura e conteúdo das demonstrações financeiras",
+      "resumo": "O balanço apresenta o ativo (corrente e não corrente), o património líquido e o passivo (corrente e não corrente) numa data; total do ativo = património líquido + passivo.",
+      "em_vigor_desde": "2017-01-01",
+      "em_vigor_ate": null,
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/decreto-lei/192-2015-70262478"
+    },
+    {
+      "diploma": "Portaria n.º 218/2016, de 9 de agosto (regime simplificado do SNC-AP)",
+      "disposicao": "arts. 1.º a 6.º",
+      "resumo": "Regime simplificado: as microentidades podem aplicar apenas a contabilidade orçamental (NCP 26) e divulgar o inventário, sem preparar balanço; as pequenas entidades usam a NCP-PE.",
+      "em_vigor_desde": "2017-01-01",
+      "em_vigor_ate": null,
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/portaria/218-2016-75120529"
+    }
+  ],
+  "valores": [
+    {
+      "id": "ativo_nao_corrente",
+      "rotulo": "Ativo não corrente",
+      "descricao": "",
+      "obrigatorio": true
+    },
+    {
+      "id": "ativo_corrente",
+      "rotulo": "Ativo corrente",
+      "descricao": "",
+      "obrigatorio": true
+    },
+    {
+      "id": "ativo_total",
+      "rotulo": "Total do ativo",
+      "descricao": "",
+      "obrigatorio": true
+    },
+    {
+      "id": "patrimonio_liquido",
+      "rotulo": "Património líquido",
+      "descricao": "",
+      "obrigatorio": true
+    },
+    {
+      "id": "passivo_nao_corrente",
+      "rotulo": "Passivo não corrente",
+      "descricao": "",
+      "obrigatorio": true
+    },
+    {
+      "id": "passivo_corrente",
+      "rotulo": "Passivo corrente",
+      "descricao": "",
+      "obrigatorio": true
+    },
+    {
+      "id": "passivo_total",
+      "rotulo": "Total do passivo",
+      "descricao": "",
+      "obrigatorio": true
+    },
+    {
+      "id": "patrimonio_liquido_passivo_total",
+      "rotulo": "Total do património líquido e do passivo",
+      "descricao": "",
+      "obrigatorio": true
+    }
+  ],
+  "grupos": [],
+  "verificacoes": [
+    {
+      "descricao": "Ativo não corrente + ativo corrente = total do ativo",
+      "formula": "ativo_nao_corrente + ativo_corrente = ativo_total"
+    },
+    {
+      "descricao": "Passivo não corrente + passivo corrente = total do passivo",
+      "formula": "passivo_nao_corrente + passivo_corrente = passivo_total"
+    },
+    {
+      "descricao": "Património líquido + passivo = total do património líquido e do passivo",
+      "formula": "patrimonio_liquido + passivo_total = patrimonio_liquido_passivo_total"
+    },
+    {
+      "descricao": "Total do ativo = total do património líquido e do passivo",
+      "formula": "ativo_total = patrimonio_liquido_passivo_total"
+    }
+  ],
+  "indicadores": [
+    {
+      "id": "autonomia_financeira",
+      "rotulo": "Autonomia financeira (património líquido ÷ ativo)",
+      "formula": "patrimonio_liquido / ativo_total * 100",
+      "unidade": "%"
+    },
+    {
+      "id": "endividamento_balanco",
+      "rotulo": "Passivo ÷ ativo",
+      "formula": "passivo_total / ativo_total * 100",
+      "unidade": "%"
+    },
+    {
+      "id": "liquidez_geral",
+      "rotulo": "Liquidez geral (ativo corrente ÷ passivo corrente)",
+      "formula": "ativo_corrente / passivo_corrente",
+      "unidade": ""
+    }
+  ],
+  "analise": [
+    "Indicar a data do balanço e a entidade.",
+    "Descrever a composição do ativo e do financiamento (património líquido e passivo)."
+  ],
+  "cuidados": [
+    "Ativo, património líquido e passivo são posições numa data; não são receita, despesa nem orçamento.",
+    "Confirmar a unidade monetária indicada no documento.",
+    "O rácio passivo ÷ ativo não é o limite legal da dívida total (art. 52.º da Lei n.º 73/2013)."
+  ]
+}

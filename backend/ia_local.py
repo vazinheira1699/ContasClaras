@@ -7,9 +7,20 @@ código, acrescente a backend/.env (ou defina como variável de ambiente):
     CONTASCLARAS_OLLAMA_TEMPO=900      (segundos; opcional, para modelos lentos)
 
 Os valores são lidos em cada pedido: basta guardar o .env e repetir a extração.
+
+Todos os documentos são identificados e lidos pela IA local (documento_ia.py).
+As respostas ficam em cache (backend/.cache-ia-local): o mesmo documento não é
+lido duas vezes e a exportação usa exatamente os valores revistos.
 """
+import hashlib
+import json
 import os
+import threading
 from pathlib import Path
+
+import httpx
+from fastapi import HTTPException
+from pydantic import ValidationError
 
 PASTA = Path(__file__).resolve().parent
 MODELO_PREDEFINIDO = 'qwen3:14b'
@@ -51,3 +62,77 @@ def tempo_limite(predefinido):
 def erro_modelo():
     m = modelo()
     return f'O Ollama devolveu um erro. Confirme que o modelo {m} está instalado (ollama pull {m}).'
+
+
+def contexto():
+    """Tamanho do contexto pedido ao Ollama (tokens). Modelos e placas maiores aguentam mais."""
+    try:
+        return max(8192, int(_obter('CONTASCLARAS_OLLAMA_CONTEXTO') or 16384))
+    except ValueError:
+        return 16384
+
+
+def pasta_cache():
+    return Path(_obter('CONTASCLARAS_CACHE_IA_LOCAL') or PASTA / '.cache-ia-local')
+
+
+_travas = {}
+_trava = threading.Lock()
+
+
+def _trava_de(chave):
+    with _trava:
+        return _travas.setdefault(chave, threading.Lock())
+
+
+def _enviar(pedido):
+    """Pedido HTTP ao Ollama (substituído nos testes por um Ollama simulado)."""
+    with httpx.Client(timeout=tempo_limite(600)) as cliente:
+        r = cliente.post(URL_CHAT, json=pedido)
+        r.raise_for_status()
+        return r.json()
+
+
+def pedir_json(operacao, versao, pedido, modelo_saida):
+    """Envia um pedido ao Ollama e devolve (objeto validado, uso).
+
+    O modelo e o esquema de resposta são sempre os configurados; a resposta fica
+    em cache pela combinação de operação, versão, modelo, mensagens e esquema.
+    Falhas de ligação, tempo ou formato dão HTTPException com texto para a pessoa.
+    """
+    m = modelo()
+    pedido = {**pedido, 'model': m, 'stream': False, 'think': False, 'format': modelo_saida.model_json_schema()}
+    chave = hashlib.sha256(json.dumps([operacao, versao, pedido], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    ficheiro = pasta_cache() / f'{chave}.json'
+    with _trava_de(chave):
+        if ficheiro.exists():
+            try:
+                guardado = json.loads(ficheiro.read_text(encoding='utf-8'))
+                return modelo_saida.model_validate_json(guardado['conteudo']), {**guardado['uso'], 'nova': False}
+            except (ValueError, KeyError, ValidationError):
+                pass  # cache antiga ou corrompida: pedir de novo
+        try:
+            corpo = _enviar(pedido)
+        except httpx.ConnectError:
+            raise HTTPException(503, 'Não foi possível ligar ao Ollama. Abra a aplicação Ollama e carregue o documento de novo.')
+        except httpx.TimeoutException:
+            raise HTTPException(504, f'O modelo {m} demorou demasiado tempo a responder. Aumente CONTASCLARAS_OLLAMA_TEMPO em backend/.env ou use um modelo mais pequeno.')
+        except httpx.HTTPStatusError:
+            raise HTTPException(502, erro_modelo())
+        except (httpx.RequestError, ValueError):
+            raise HTTPException(503, 'Não foi possível comunicar com o Ollama.')
+        try:
+            conteudo = corpo['message']['content']
+            objeto = modelo_saida.model_validate_json(conteudo)
+        except (KeyError, TypeError, ValueError, ValidationError):
+            raise HTTPException(502, f'O modelo {m} não devolveu a resposta no formato esperado ({operacao}). Tente de novo.')
+        uso = {'modelo': m, 'tokens_entrada': corpo.get('prompt_eval_count'), 'tokens_saida': corpo.get('eval_count'),
+               'segundos': round((corpo.get('total_duration') or 0) / 1e9, 1)}
+        try:
+            ficheiro.parent.mkdir(parents=True, exist_ok=True)
+            temporario = ficheiro.with_suffix('.tmp')
+            temporario.write_text(json.dumps({'operacao': operacao, 'conteudo': conteudo, 'uso': uso}, ensure_ascii=False), encoding='utf-8')
+            temporario.replace(ficheiro)
+        except OSError:
+            pass  # sem cache, a leitura continua; só não fica guardada
+        return objeto, {**uso, 'nova': True}

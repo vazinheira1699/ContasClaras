@@ -986,3 +986,17 @@ O projeto ficou separado em duas pastas: ContasClaras-local (só IA local, esta 
 - Fora do Git, na pasta acima: testar-modelo-local.cmd descarrega o qwen3.8:27b e corre a comparação com o qwen3:14b.
 
 Verificação: testes do backend (incluindo test_ia_local.py) e do frontend, lint e build. A comparação foi testada com um Ollama simulado (modelo com respostas certas: 91/91; modelo com valores trocados: recusado pelas conferências). Limite: o desempenho real do qwen3.8:27b depende da placa gráfica do computador e só se mede ao correr o teste.
+
+
+## Percurso único: qualquer documento lido pela IA local — 10 de dezembro de 2026
+
+Pedido do utilizador: todos os documentos de autarquias (relatórios financeiros, orçamentos iniciais, execução orçamental, balanços, etc.), conhecidos ou não, são enviados à IA local, que identifica o tipo e extrai os valores relevantes desse tipo com página e excerto; a pessoa confirma; é gerada uma apresentação simples com breve análise. A extração e a análise devem respeitar as regras e leis em vigor em Portugal na data de submissão. Decisões: o conhecimento legal vem de uma base de regras local mantida pela equipa (a IA local não conhece a lei atual); o percurso anterior fica disponível até o novo provar com documentos reais. Branch: feat/ia-local-generica.
+
+- backend/regras/*.json e regras_base.py: uma ficha por tipo (execução orçamental/situação financeira, orçamento inicial, balanço e genérico), com enquadramento legal e datas de vigência (Lei 75/2013, Lei 73/2013 art. 40.º, Lei 42/2026 até 31/12/2026, DL 192/2015 NCP 1 e 26, Portaria 218/2016, POCAL 3.3), valores a extrair, contas, indicadores e orientações da análise. Só entram as disposições em vigor na data de submissão.
+- backend/documento_ia.py: leitura (PDF com OCR; Excel célula a célula, com escolha da entidade quando há uma linha por entidade), identificação e extração pela IA local, conferência de cada valor (excerto na página e valor no excerto), contas e indicadores por formulas.py (Decimal, sem a IA), revisão (corrigir, acrescentar, retirar; tudo reconferido), análise escrita com cada número comparado com os valores confirmados. Respostas em cache por documento, modelo e regras.
+- backend/apresentacao_ia.py: capa, valores principais, indicadores, listas com gráfico, análise, contas conferidas e fontes, regras e limites, no estilo escolhido.
+- backend/documento_ia_rotas.py: /documento-ia/ler (progresso em NDJSON), /rever, /analise, /apresentacao.
+- frontend DocumentoIA.jsx e documentoIaProjeto.js: progresso, escolha da entidade, revisão dos valores com fonte, contas, análise editável, estilo e exportação. App.jsx usa este percurso por omissão; caixa «Usar o percurso anterior».
+- avaliar_modelo_local.py passou a comparar modelos no percurso único contra uma leitura ideal tirada das regras; ia_local_simulada.py simula o Ollama nos testes.
+
+Verificação: testes do backend (incluindo test_documento_ia.py: execução, orçamento, Excel com 308 entidades, valor inventado recusado e corrigido, análise com número não conferido, apresentação, Ollama fechado, tipo sem ficha) e do frontend, lint e build; percurso completo no browser com o Ollama simulado (PDF e Excel). Limite: a qualidade real depende do modelo local e só se mede com testar-modelo-local.cmd no computador do utilizador.

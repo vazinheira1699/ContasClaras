@@ -100,6 +100,31 @@ ollama list
 O backend contacta o Ollama em `127.0.0.1:11434`. As tabelas reconhecidas usam
 leitores determinísticos; as funções de IA dependem deste modelo local.
 
+### Percurso único: qualquer documento lido pela IA local
+
+Por omissão, cada PDF ou Excel carregado é enviado à IA local (Ollama):
+
+1. a IA identifica o tipo de documento, a entidade, o período e as páginas relevantes;
+2. a aplicação vai buscar à base de regras (`backend/regras`, ver `LEIA-ME.md`) a ficha
+   desse tipo: enquadramento legal em vigor na data de submissão, valores a extrair,
+   contas a conferir e orientações da análise;
+3. a IA extrai os valores, cada um com página (ou folha) e excerto;
+4. o código confirma cada valor no excerto e o excerto na página, faz as contas e
+   calcula os indicadores (a IA não faz contas);
+5. a pessoa revê, corrige, acrescenta ou retira valores e confirma;
+6. a IA escreve uma breve análise só com os valores confirmados (cada número é
+   comparado com esses valores) e é gerada a apresentação.
+
+Tipos com ficha: execução orçamental / situação financeira, orçamento inicial e
+balanço. Outros documentos seguem a ficha `generico` (a IA escolhe os valores e a
+apresentação avisa que não houve regras específicas). Num Excel com uma linha por
+entidade, a aplicação pede a entidade a analisar. As respostas da IA ficam em
+`backend/.cache-ia-local`: o mesmo documento não é lido duas vezes.
+
+Com o Ollama fechado, a leitura termina com uma mensagem a pedir para o abrir. O
+percurso anterior (leitura por regras, por tipo de documento) continua disponível
+na caixa «Usar o percurso anterior», enquanto o novo é testado com documentos reais.
+
 ### Experimentar outro modelo local
 
 O modelo é configurável sem mexer no código. Em `backend/.env` (não vem no Git):
@@ -111,14 +136,16 @@ CONTASCLARAS_OLLAMA_TEMPO=900
 
 O primeiro valor escolhe o modelo (por omissão `qwen3:14b`); o segundo, opcional,
 aumenta o tempo de espera em segundos para modelos mais lentos. São lidos em cada
-pedido. O modelo tem de estar descarregado (`ollama pull qwen3.8:27b`); o
+pedido. `CONTASCLARAS_OLLAMA_CONTEXTO` (por omissão 16384 tokens) define quanto texto
+do documento cabe num pedido; aumente-o só se a placa gráfica tiver memória para isso. O modelo tem de estar descarregado (`ollama pull qwen3.8:27b`); o
 qwen3.8:27b tem cerca de 17 GB e precisa de uma versão recente do Ollama.
 
 Para comparar modelos com os documentos de teste, na pasta `backend`:
 `python avaliar_modelo_local.py qwen3:14b qwen3.8:27b` (acrescente `--todos` para
-usar todos os documentos). Os valores certos vêm da leitura por regras; o
-relatório, com valores certos, falhas, tempo e parte do modelo na placa gráfica,
-fica em `backend/avaliacao-modelo-local.txt`.
+usar todos os documentos). Cada modelo faz o percurso único completo e o resultado
+é comparado com uma leitura ideal tirada da leitura por regras: tipo identificado,
+valores certos, contas que coincidem, valores recusados, tempo e parte do modelo na
+placa gráfica. O relatório fica em `backend/avaliacao-modelo-local.txt`.
 
 Instale o Tesseract segundo a [documentação oficial](https://tesseract-ocr.github.io/tessdoc/Installation.html)
 e confirme que `tesseract --list-langs` inclui `por`. No Windows, a pasta que contém

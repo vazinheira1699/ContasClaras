@@ -1,0 +1,162 @@
+{
+  "id": "execucao_orcamental",
+  "nome": "Execução orçamental / informação sobre a situação financeira (autarquia local)",
+  "revisto_em": "2026-12-10",
+  "descricao": "Relatório da execução do orçamento até uma data (receita prevista e cobrada, despesa com dotações e paga, saldo), incluindo a informação escrita sobre a situação financeira apresentada às sessões ordinárias da assembleia.",
+  "indicadores_tipo": [
+    "relatório financeiro",
+    "informação financeira",
+    "situação financeira",
+    "execução orçamental",
+    "orçamento de execução",
+    "receita cobrada",
+    "despesa paga",
+    "saldo de execução",
+    "grau de execução",
+    "demonstração de desempenho orçamental"
+  ],
+  "enquadramento": [
+    {
+      "diploma": "Lei n.º 75/2013, de 12 de setembro (regime jurídico das autarquias locais)",
+      "disposicao": "Anexo I, art. 9.º, n.º 2, al. e) (freguesias) e art. 25.º, n.º 2, al. c) (municípios)",
+      "resumo": "A assembleia aprecia, em cada sessão ordinária, uma informação escrita do presidente do executivo sobre a atividade e a situação financeira da autarquia.",
+      "em_vigor_desde": "2013-09-30",
+      "em_vigor_ate": null,
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/lei/75-2013-500023"
+    },
+    {
+      "diploma": "Decreto-Lei n.º 192/2015, de 11 de setembro (SNC-AP)",
+      "disposicao": "NCP 26 — Contabilidade e relato orçamental",
+      "resumo": "Demonstrações orçamentais de relato: desempenho orçamental, execução orçamental da receita, execução orçamental da despesa, execução do plano plurianual de investimentos e anexo. A execução é acumulada desde o início do ano até à data de referência.",
+      "em_vigor_desde": "2017-01-01",
+      "em_vigor_ate": null,
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/decreto-lei/192-2015-70262478"
+    },
+    {
+      "diploma": "Lei n.º 73/2013, de 3 de setembro (regime financeiro das autarquias locais e das entidades intermunicipais)",
+      "disposicao": "art. 40.º (equilíbrio orçamental)",
+      "resumo": "Os orçamentos preveem as receitas necessárias para cobrir todas as despesas (n.º 1). Em cada ano, a receita corrente bruta cobrada deve ser pelo menos igual à despesa corrente acrescida das amortizações médias de empréstimos de médio e longo prazo (n.º 2); o saldo da gerência anterior não é receita corrente nem de capital. Um défice inferior a 5 % das receitas correntes tem de ser compensado no ano seguinte (n.º 3). Mede-se no ano completo: um período parcial não permite concluir sobre o cumprimento.",
+      "em_vigor_desde": "2014-01-01",
+      "em_vigor_ate": null,
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/lei/73-2013-499528"
+    },
+    {
+      "diploma": "Lei n.º 42/2026, de 7 de agosto (regime excecional e temporário — calamidade da tempestade Kristin)",
+      "disposicao": "arts. 1.º a 12.º",
+      "resumo": "Nos concelhos abrangidos pela declaração de situação de calamidade da tempestade Kristin (RCM n.º 15-B/2026), a despesa feita exclusivamente por causa da calamidade e a perda de receita por isenções de taxas, preços e tarifas não contam para a regra do n.º 2 do art. 40.º da Lei n.º 73/2013. Produz efeitos desde 28/01/2026 e cessa a 31/12/2026. Só se aplica se o documento indicar que a entidade está abrangida.",
+      "em_vigor_desde": "2026-01-28",
+      "em_vigor_ate": "2026-12-31",
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/lei/42-2026-1154789324"
+    }
+  ],
+  "valores": [
+    {
+      "id": "receita_prevista",
+      "rotulo": "Receita prevista (sem saldo da gerência anterior)",
+      "descricao": "Previsões corrigidas da receita, excluindo o saldo da gerência anterior.",
+      "obrigatorio": true
+    },
+    {
+      "id": "receita_cobrada",
+      "rotulo": "Receita cobrada (sem saldo da gerência anterior)",
+      "descricao": "Receita cobrada líquida acumulada até à data, excluindo o saldo da gerência anterior.",
+      "obrigatorio": true
+    },
+    {
+      "id": "saldo_anterior",
+      "rotulo": "Saldo da gerência anterior",
+      "descricao": "Saldo transitado do ano anterior (no quadro de resultado ou na rubrica 16).",
+      "obrigatorio": true
+    },
+    {
+      "id": "despesa_dotacoes",
+      "rotulo": "Dotações corrigidas da despesa",
+      "descricao": "Dotações da despesa (orçamento corrigido).",
+      "obrigatorio": true
+    },
+    {
+      "id": "despesa_paga",
+      "rotulo": "Despesa paga",
+      "descricao": "Pagamentos acumulados até à data.",
+      "obrigatorio": true
+    },
+    {
+      "id": "saldo_execucao",
+      "rotulo": "Saldo de execução orçamental",
+      "descricao": "Saldo apresentado: saldo anterior + receita cobrada − despesa paga.",
+      "obrigatorio": true
+    },
+    {
+      "id": "receita_corrente_cobrada",
+      "rotulo": "Receita corrente cobrada",
+      "descricao": "Só se o documento a apresentar (capítulos 01 a 08).",
+      "obrigatorio": false
+    },
+    {
+      "id": "despesa_corrente_paga",
+      "rotulo": "Despesa corrente paga",
+      "descricao": "Só se o documento a apresentar (agrupamentos 01 a 06).",
+      "obrigatorio": false
+    }
+  ],
+  "grupos": [
+    {
+      "id": "receita_cobrada_capitulo",
+      "rotulo": "Receita cobrada por capítulo",
+      "descricao": "Um valor por capítulo económico da receita (excluindo o capítulo 16, saldo da gerência anterior); o rótulo inclui o código e o nome do capítulo."
+    },
+    {
+      "id": "despesa_paga_capitulo",
+      "rotulo": "Despesa paga por capítulo",
+      "descricao": "Um valor por agrupamento económico da despesa; o rótulo inclui o código e o nome."
+    }
+  ],
+  "verificacoes": [
+    {
+      "descricao": "Saldo anterior + receita cobrada − despesa paga = saldo de execução",
+      "formula": "saldo_anterior + receita_cobrada - despesa_paga = saldo_execucao"
+    },
+    {
+      "descricao": "Soma da receita cobrada por capítulo = receita cobrada",
+      "formula": "soma(receita_cobrada_capitulo) = receita_cobrada"
+    },
+    {
+      "descricao": "Soma da despesa paga por capítulo = despesa paga",
+      "formula": "soma(despesa_paga_capitulo) = despesa_paga"
+    }
+  ],
+  "indicadores": [
+    {
+      "id": "taxa_execucao_receita",
+      "rotulo": "Taxa de execução da receita",
+      "formula": "receita_cobrada / receita_prevista * 100",
+      "unidade": "%"
+    },
+    {
+      "id": "taxa_execucao_despesa",
+      "rotulo": "Taxa de execução da despesa",
+      "formula": "despesa_paga / despesa_dotacoes * 100",
+      "unidade": "%"
+    },
+    {
+      "id": "saldo_corrente",
+      "rotulo": "Receita corrente cobrada − despesa corrente paga",
+      "formula": "receita_corrente_cobrada - despesa_corrente_paga",
+      "unidade": "EUR"
+    }
+  ],
+  "analise": [
+    "Referir a data de referência: os valores são acumulados desde o início do ano até essa data.",
+    "Comparar receita cobrada com receita prevista e despesa paga com dotações (taxas de execução).",
+    "Explicar a composição do saldo: saldo anterior + receita cobrada − despesa paga.",
+    "Indicar os capítulos com maior peso na receita cobrada e na despesa paga."
+  ],
+  "cuidados": [
+    "O saldo de execução não é lucro nem excedente de gestão.",
+    "O saldo da gerência anterior não é receita do período.",
+    "Dotações não são despesa paga.",
+    "Não atribuir causas a variações que o documento não explique.",
+    "A regra do equilíbrio orçamental mede-se no ano completo; num período parcial não concluir sobre o seu cumprimento.",
+    "Se a rubrica 16 estiver a zero e o saldo anterior só constar do quadro de resultado, os totais da receita não incluem esse saldo."
+  ]
+}
