@@ -105,12 +105,16 @@ def _vazio(celula):
 
 def _tabela_compacta(tabela):
     """Quadro em tabela, sem as colunas vazias ou só com zeros (poupam muito texto nos mapas largos)."""
-    linhas = [[' '.join(str(c or '').split()) for c in linha] for linha in tabela.extract()]
+    # O texto das células vem do to_markdown: o extract() junta, nalguns quadros, os algarismos sem espaços («150757988 ,»).
+    md = tabela.to_markdown().replace('<br>', ' ').replace('**', '')
+    linhas = [[' '.join(c.split()) for c in l.strip()[1:-1].split('|')] for l in md.splitlines()
+              if l.strip().startswith('|') and not set(l.replace('|', '').strip()) <= set('-: ')]
     if not linhas:
         return ''
     n = max(len(l) for l in linhas)
     linhas = [l + [''] * (n - len(l)) for l in linhas]
-    corpo = [l for l in linhas[1:] if any(re.search(r'\d', c) for c in l)] or linhas[1:] or linhas  # linhas com números (não os cabeçalhos)
+    montante = re.compile(r'[-+−]?\d[\d .]*,\d+ ?%?(?: ?€)?')
+    corpo = [l for l in linhas[1:] if any(montante.fullmatch(c) for c in l)] or linhas[1:] or linhas  # linhas com montantes (não os cabeçalhos)
     manter = [j for j in range(n) if not all(_vazio(l[j]) for l in corpo)] or list(range(n))
     texto = ['|' + '|'.join(linhas[0][j] for j in manter) + '|', '|' + '|'.join('---' for _ in manter) + '|']
     return '\n'.join(texto + ['|' + '|'.join(l[j] for j in manter) + '|' for l in linhas[1:]])
