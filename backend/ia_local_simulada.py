@@ -38,10 +38,23 @@ def adaptar(conteudo, esquema):
                                    if k in por_id else {'valor': '', 'pagina': 0, 'excerto': ''})
                                for k in _definicao(esquema, propriedades['valores'])['properties']}
     if 'listas' in propriedades:
-        resposta['listas'] = {k: [{'rotulo': v['rotulo'][:120], 'valor': v['valor'], 'pagina': v['pagina'], 'excerto': v['excerto'][:200]}
-                                  for v in conteudo['valores'] if v['grupo'] == k][:20]
-                              for k in _definicao(esquema, propriedades['listas'])['properties']}
-    resposta['verificacoes'], resposta['observacoes'] = conteudo['verificacoes'][:3], conteudo['observacoes'][:3]
+        resposta['listas'] = {}
+        for k, no in _definicao(esquema, propriedades['listas'])['properties'].items():
+            campos = [c for c in _definicao(esquema, no['items'])['properties'] if c not in ('rotulo', 'pagina', 'excerto')]
+            if campos == ['valor']:
+                resposta['listas'][k] = [{'rotulo': v['rotulo'][:120], 'valor': v['valor'], 'pagina': v['pagina'], 'excerto': v['excerto'][:120]}
+                                         for v in conteudo['valores'] if v['grupo'] == k][:17]
+                continue
+            linhas = {}  # uma linha por sufixo do id (por exemplo _01), com um valor por coluna
+            for v in conteudo['valores']:
+                if v['grupo'] in campos:
+                    linha = linhas.setdefault(v['id'][len(v['grupo']) + 1:], {'rotulo': v['rotulo'][:120], 'pagina': v['pagina'],
+                                                                              'excerto': v['excerto'][:120], **{c: '' for c in campos}})
+                    linha[v['grupo']] = v['valor']
+            resposta['listas'][k] = list(linhas.values())[:17]
+    if 'verificacoes' in propriedades:
+        resposta['verificacoes'] = conteudo['verificacoes'][:3]
+    resposta['observacoes'] = conteudo['observacoes'][:3]
     return resposta
 
 
@@ -140,10 +153,12 @@ class OllamaSimulado:
                 c = dados['campos'][antigo]
                 valores.append({'id': novo, 'rotulo': novo.replace('_', ' '), 'valor': c['valor'], 'unidade': 'EUR', 'grupo': '',
                                 'pagina': c['fonte']['pagina'], 'excerto': c['fonte']['excerto']})
-            for tipo, grupo in (('receitas', 'receita_cobrada_capitulo'), ('despesas', 'despesa_paga_capitulo')):
+            for tipo, prevista, grupo in (('receitas', 'receita_prevista_capitulo', 'receita_cobrada_capitulo'),
+                                          ('despesas', 'despesa_dotacoes_capitulo', 'despesa_paga_capitulo')):
                 for r in a['categorias'][tipo]['rubricas']:
-                    valores.append({'id': f'{grupo}_{_cap(r["codigo"])}', 'rotulo': f'{_cap(r["codigo"])} {r["designacao"]}', 'valor': r['executado'],
-                                    'unidade': 'EUR', 'grupo': grupo, 'pagina': r['fonte']['pagina'], 'excerto': r['fonte']['excerto']})
+                    for g, valor in ((prevista, r['previsto']), (grupo, r['executado'])):
+                        valores.append({'id': f'{g}_{_cap(r["codigo"])}', 'rotulo': f'{_cap(r["codigo"])} {r["designacao"]}', 'valor': valor,
+                                        'unidade': 'EUR', 'grupo': g, 'pagina': r['fonte']['pagina'], 'excerto': r['fonte']['excerto']})
         else:
             g = a['grupos']
             for novo, tipo in (('receita_total_prevista', 'receitas'), ('despesa_total_prevista', 'despesas')):

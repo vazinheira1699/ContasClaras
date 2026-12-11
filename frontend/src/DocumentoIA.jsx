@@ -158,7 +158,9 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
     {alteracoes && <p role="status">Cada valor corrigido ou acrescentado é procurado no documento, a começar pela {folhas ? 'folha' : 'página'} indicada; o excerto passa a ser o do documento.</p>}
 
     {analise.indicadores.length > 0 && <div className="indicadores-ia"><h3>Indicadores calculados pela aplicação</h3>
-      <ul>{analise.indicadores.map((i) => <li key={i.id}><span>{i.rotulo}</span><strong>{i.valor}{unidadeTexto(i.unidade)}</strong></li>)}</ul></div>}
+      <ul>{analise.indicadores.map((i) => <li key={i.id} title={i.explicacao || undefined}><span>{i.rotulo}</span><strong>{i.valor}{unidadeTexto(i.unidade)}</strong>{i.leitura && <small className="leitura-ia">{i.leitura}</small>}</li>)}</ul></div>}
+    {analise.agregados?.length > 0 && <div className="indicadores-ia agregados-ia"><h3>Somas por tipo, pelos códigos do classificador económico</h3>
+      <ul>{analise.agregados.map((x) => <li key={x.id}><span>{x.rotulo}</span><strong>{x.valor}{unidadeTexto(x.unidade)}</strong></li>)}</ul></div>}
     {analise.verificacoes.length > 0 && <fieldset id="contas-ia" className="contas-ia"><legend>Contas conferidas pela aplicação</legend>
       {analise.verificacoes.map((v) => <div key={v.id} className={`conta-ia conta-${v.estado}`}>
         <p><strong>{v.estado === 'coincide' ? '✓' : v.estado === 'difere' ? '✗' : '—'}</strong> {v.descricao}{v.origem === 'ia' ? ' (proposta pela IA)' : ''}</p>
@@ -183,6 +185,7 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
             <button type="button" disabled={bloqueado || texto.pontos.length <= 1} onClick={() => editarTexto({ pontos: texto.pontos.filter((_, j) => j !== i) })}>Retirar ponto {i + 1}</button>
           </li>)}</ol>
           {texto.pontos.length < MAX_PONTOS && <button type="button" disabled={bloqueado} onClick={() => editarTexto({ pontos: [...texto.pontos, ''] })}>Acrescentar ponto</button>}
+          {texto.comparacoes?.length > 0 && <p className="custo-ia">Comparado com leituras guardadas neste computador: {texto.comparacoes.map((c) => `${c.comparacao} (${c.data})`).join('; ')}.</p>}
           {texto.numeros_nao_conferidos.length > 0 && <p className="aviso" role="alert">Números que não constam dos valores confirmados: <strong>{texto.numeros_nao_conferidos.join(', ')}</strong>. Corrija o texto ou confirme que os verificou no documento.</p>}
           {(texto.numeros_nao_conferidos.length > 0 || texto.editado) && <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={texto.numeros_confirmados}
             onChange={(e) => setTexto((t) => ({ ...t, numeros_confirmados: e.target.checked }))} />Confirmo que verifiquei no documento os números do texto que não constam dos valores confirmados.</label>}
@@ -194,6 +197,7 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
       <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={animacoes} onChange={(e) => setAnimacoes(e.target.checked)} />Animações suaves na apresentação</label>
       {ps.length > 0 && <div role="status" className="pendencias-orcamento"><p>Para gerar a apresentação:</p><ul>{ps.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
       <button type="button" disabled={bloqueado || ps.length > 0} onClick={gerar}>{ocupado === 'gerar' ? 'A gerar a apresentação…' : 'Gerar apresentação'}</button>
+      <p className="custo-ia">Ao gerar a apresentação, os valores confirmados ficam guardados neste computador para comparar com os próximos relatórios da mesma entidade.</p>
     </div>
   </section>
 }

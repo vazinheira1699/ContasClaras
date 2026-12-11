@@ -83,3 +83,5 @@ avaliacao-respostas/
 
 # Respostas da IA local em cache (mesmo documento não é lido duas vezes)
 .cache-ia-local/
+# Histórico local das leituras confirmadas (comparação entre relatórios)
+historico/

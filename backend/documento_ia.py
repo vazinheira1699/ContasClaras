@@ -25,14 +25,16 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError, create_model
 
 import formulas
+import historico
 import ia_local
+import leituras
 import regras_base
 import pymupdf
 
 from ancoragem import LETRAS, LINHA_DE_DADOS, Localizador, designacao_antes
 from execucao import normalizar
 
-VERSAO = 'documento-ia-v3'
+VERSAO = 'documento-ia-v4'
 LIMITE_INDICE_PAGINA = 1500
 LIMITE_INDICE = 30000
 LINHAS_INDICE_EXCEL = 25
@@ -42,6 +44,8 @@ EXCERTO_IA = 120  # o excerto da IA só indica a linha: o excerto mostrado vem d
 # Limites de resposta (tokens): sem eles, um modelo pequeno pode escrever até encher o contexto,
 # o que demora muitos minutos e faz o Ollama descartar o início do pedido.
 SAIDA_IDENTIFICACAO, SAIDA_EXTRACAO, SAIDA_ANALISE = 1024, 3072, 1536
+SAIDA_SECAO = 1536  # secções sem listas: só alguns valores
+SAIDA_ANALISE_PENSAR = 6144  # o raciocínio do modelo conta para o limite da resposta
 MAX_REVISTOS = 150
 NUMERO = re.compile(r'[+-]?(?:[0-9]{1,3}(?:[ .][0-9]{3})+|[0-9]+)(?:,[0-9]+)?')
 
@@ -85,6 +89,31 @@ def documento_pdf(dados, conteudo=None):
     return {'formato': 'pdf', 'ficheiro': dados['ficheiro'], 'sha256': dados['pdf_sha256'], 'paginas': paginas, 'conteudo': conteudo}
 
 
+VAZIO = {'', '0', '0,00', '0,00%', '0%', '0,0%', '-', '—'}
+
+
+def _vazio(celula):
+    """Célula sem conteúdo ou só com zeros (por exemplo «0,00 0,00», quando a leitura junta duas linhas)."""
+    if celula in VAZIO:
+        return True
+    if re.search(r'[A-Za-zÀ-ÿ]', celula):
+        return False
+    return all(set(x) <= set('0., %') for x in re.findall(r'[\d.,%]+', celula))
+
+
+def _tabela_compacta(tabela):
+    """Quadro em tabela, sem as colunas vazias ou só com zeros (poupam muito texto nos mapas largos)."""
+    linhas = [[' '.join(str(c or '').split()) for c in linha] for linha in tabela.extract()]
+    if not linhas:
+        return ''
+    n = max(len(l) for l in linhas)
+    linhas = [l + [''] * (n - len(l)) for l in linhas]
+    corpo = [l for l in linhas[1:] if any(re.search(r'\d', c) for c in l)] or linhas[1:] or linhas  # linhas com números (não os cabeçalhos)
+    manter = [j for j in range(n) if not all(_vazio(l[j]) for l in corpo)] or list(range(n))
+    texto = ['|' + '|'.join(linhas[0][j] for j in manter) + '|', '|' + '|'.join('---' for _ in manter) + '|']
+    return '\n'.join(texto + ['|' + '|'.join(l[j] for j in manter) + '|' for l in linhas[1:]])
+
+
 def texto_com_quadros(pdf, numero):
     """Texto de uma página para a IA, com os quadros em tabela (cabeçalho e colunas).
 
@@ -99,7 +128,7 @@ def texto_com_quadros(pdf, numero):
         if not tabelas:
             return None
         caixas = [pymupdf.Rect(t.bbox) for t in tabelas]
-        partes = [(c.y0, t.to_markdown().replace('<br>', ' ').replace('**', '').strip()) for t, c in zip(tabelas, caixas)]
+        partes = [(c.y0, _tabela_compacta(t)) for t, c in zip(tabelas, caixas)]
     except Exception:
         return None
     for b in pagina.get_text('blocks'):
@@ -310,42 +339,63 @@ class LinhaLista(BaseModel):
     excerto: str = Field(max_length=EXCERTO_IA)
 
 
-@lru_cache(maxsize=32)
-def modelo_extracao(regra_id):
-    """Esquema da resposta: um campo fixo por valor e por lista das regras do tipo.
+def _modelo_linha(regra, g):
+    campos = {'rotulo': (str, Field(max_length=120))}
+    for c in regras_base.colunas(g) if g.colunas else []:
+        campos[c.id] = (str, Field(max_length=30))
+    if not g.colunas:
+        campos['valor'] = (str, Field(max_length=30))
+    campos['pagina'] = (int, ...)
+    campos['excerto'] = (str, Field(max_length=EXCERTO_IA))
+    return create_model(f'Linha_{regra.id}_{g.id}', **campos)
 
-    Com campos fixos, o modelo não inventa ids nem grupos e a resposta tem um
-    tamanho previsível (a lista de valores livre só serve o tipo sem regras).
+
+@lru_cache(maxsize=64)
+def modelo_extracao(regra_id, secao='principal'):
+    """Esquema da resposta: um campo fixo por valor e por lista das regras do tipo (só da secção pedida).
+
+    Com campos fixos, o modelo não inventa ids nem grupos e a resposta tem um tamanho
+    previsível (a lista de valores livre só serve o tipo sem regras). Numa lista com
+    colunas, cada linha traz um valor por coluna (por exemplo, previsto e cobrado).
     """
     regra = regras_base.regra(regra_id)
     if regra.id == 'generico' or not (regra.valores or regra.grupos):
         return ExtracaoIA
+    valores = [v for v in regra.valores if v.secao == secao]
+    grupos = [g for g in regra.grupos if g.secao == secao]
     campos = {}
-    if regra.valores:
-        campos['valores'] = (create_model(f'Valores_{regra.id}', **{v.id: (Achado, ...) for v in regra.valores}), ...)
-    if regra.grupos:
-        campos['listas'] = (create_model(f'Listas_{regra.id}', **{g.id: (list[LinhaLista], Field(max_length=MAX_LINHAS_LISTA))
-                                                                   for g in regra.grupos}), ...)
-    campos['verificacoes'] = (list[VerificacaoIA], Field(max_length=3))
+    if valores:
+        campos['valores'] = (create_model(f'Valores_{regra.id}_{secao}', **{v.id: (Achado, ...) for v in valores}), ...)
+    if grupos:
+        campos['listas'] = (create_model(f'Listas_{regra.id}_{secao}', **{g.id: (list[_modelo_linha(regra, g)], Field(max_length=MAX_LINHAS_LISTA))
+                                                                           for g in grupos}), ...)
+    if secao == 'principal':
+        campos['verificacoes'] = (list[VerificacaoIA], Field(max_length=3))
     campos['observacoes'] = (list[str], Field(max_length=3))
-    return create_model(f'Extracao_{regra.id}', **campos)
+    return create_model(f'Extracao_{regra.id}_{secao}', **campos)
 
 
-def itens_extraidos(extraido, regra):
+def itens_extraidos(extraido, regra, secao='principal'):
     """Resposta da IA como lista de valores (id, rótulo, valor, unidade, grupo, página, excerto)."""
     if isinstance(extraido, ExtracaoIA):
         return [v.model_dump() for v in extraido.valores]
     itens = []
     for r in regra.valores:
+        if r.secao != secao:
+            continue
         a = getattr(extraido.valores, r.id)
         if a.valor.strip():
             itens.append({'id': r.id, 'rotulo': r.rotulo, 'valor': a.valor, 'unidade': r.unidade, 'grupo': '',
                           'pagina': a.pagina, 'excerto': a.excerto, 'designacao': r.designacao, 'obrigatorio': r.obrigatorio})
     for g in regra.grupos:
+        if g.secao != secao:
+            continue
         for n, linha in enumerate(getattr(extraido.listas, g.id), 1):
-            if linha.valor.strip():
-                itens.append({'id': f'{g.id}_{n:02d}', 'rotulo': linha.rotulo.strip() or f'{g.rotulo} ({n})', 'valor': linha.valor,
-                              'unidade': g.unidade, 'grupo': g.id, 'pagina': linha.pagina, 'excerto': linha.excerto})
+            for c in regras_base.colunas(g):
+                valor = getattr(linha, c.id if g.colunas else 'valor')
+                if valor.strip():
+                    itens.append({'id': f'{c.id}_{n:02d}', 'rotulo': linha.rotulo.strip() or f'{g.rotulo} ({n})', 'valor': valor,
+                                  'unidade': g.unidade, 'grupo': c.id, 'pagina': linha.pagina, 'excerto': linha.excerto})
     return itens
 
 
@@ -390,22 +440,52 @@ def orcamento_caracteres():
     return max(3000, min(TEXTO_EXTRACAO_MAX, int((limite_entrada(SAIDA_EXTRACAO) - 2200) * 1.4)))
 
 
+TEXTO_SECAO_MAX = 14000
+
+
+def orcamento_secao():
+    """Texto enviado numa secção sem listas (por exemplo, desempenho orçamental e tesouraria): poucos valores, mais páginas."""
+    return max(3000, min(TEXTO_SECAO_MAX, int((limite_entrada(SAIDA_SECAO) - 1500) * 1.4)))
+
+
 def _numeros_na_pagina(p):
     return len(NUMERO.findall(p['texto']))
 
 
-def paginas_para_extracao(doc, ident, fator=1.0):
+_QUADROS = {}  # (sha256, página) -> texto com quadros (a leitura dos quadros demora; o mesmo PDF repete-se na revisão)
+
+
+def paginas_para_extracao(doc, ident, fator=1.0, secao=None):
+    """Páginas a enviar: as indicadas pela IA (secção principal) ou as que têm as palavras da secção."""
     validas = [p for p in doc['paginas'] if p['texto'].strip()]
-    pedidas = [p for p in validas if p['pagina'] in set(ident.paginas_relevantes)]
-    if sum(_numeros_na_pagina(p) for p in pedidas) < 10:
-        # sem páginas indicadas, ou só com texto: as páginas com mais números primeiro
-        pedidas = sorted(validas, key=lambda p: (-_numeros_na_pagina(p), p['pagina']))
+    if secao is not None:
+        # cada frase marca as páginas onde aparece; com «@ultima», só a última (o total de um quadro com várias páginas)
+        def normal(texto):
+            return ' '.join(unicodedata.normalize('NFD', texto.casefold()).encode('ascii', 'ignore').decode().split())
+        textos, pontos = {p['pagina']: normal(p['texto']) for p in validas}, {}
+        for frase in secao.procurar:
+            ultima = frase.endswith('@ultima')
+            alvo = normal(frase.removesuffix('@ultima'))
+            com = [n for n in sorted(textos) if alvo in textos[n]]
+            for n in (com[-1:] if ultima else com):
+                pontos[n] = pontos.get(n, 0) + 1
+        pedidas = sorted((p for p in validas if p['pagina'] in pontos), key=lambda p: (-pontos[p['pagina']], p['pagina']))
+    else:
+        pedidas = [p for p in validas if p['pagina'] in set(ident.paginas_relevantes)]
+        if sum(_numeros_na_pagina(p) for p in pedidas) < 10:
+            # sem páginas indicadas, ou só com texto: as páginas com mais números primeiro
+            pedidas = sorted(validas, key=lambda p: (-_numeros_na_pagina(p), p['pagina']))
     pdf = pymupdf.open(stream=doc['conteudo'], filetype='pdf') if doc['formato'] == 'pdf' and doc.get('conteudo') else None
-    limite = orcamento_caracteres() * fator
+    limite = (orcamento_secao() if secao is not None else orcamento_caracteres()) * fator
     escolhidas, omitidas, total = [], [], 0
     for p in pedidas:
         if 'texto_ia' not in p:
-            p['texto_ia'] = (pdf is not None and p.get('metodo') == 'texto' and texto_com_quadros(pdf, p['pagina'])) or p['texto']
+            chave = (doc.get('sha256'), p['pagina'])
+            if chave not in _QUADROS:
+                if len(_QUADROS) > 2000:
+                    _QUADROS.clear()
+                _QUADROS[chave] = (pdf is not None and p.get('metodo') == 'texto' and texto_com_quadros(pdf, p['pagina'])) or None
+            p['texto_ia'] = _QUADROS[chave] or p['texto']
         if total + len(p['texto_ia']) > limite and escolhidas:
             omitidas.append(p['pagina'])
             continue
@@ -414,19 +494,34 @@ def paginas_para_extracao(doc, ident, fator=1.0):
     return sorted(escolhidas, key=lambda p: p['pagina']), sorted(omitidas)
 
 
-def extrair(doc, ident, regra, data, fator=1.0):
-    paginas, omitidas = paginas_para_extracao(doc, ident, fator)
+def extrair(doc, ident, regra, data, fator=1.0, secao=None):
+    """Pedido de extração de uma secção das regras (None: a principal)."""
+    paginas, omitidas = paginas_para_extracao(doc, ident, fator, secao)
     cabecalho = 'FOLHA' if doc['formato'] == 'xlsx' else 'PÁGINA FÍSICA'
-    limite = int(orcamento_caracteres() * fator)
+    limite = int((orcamento_secao() if secao is not None else orcamento_caracteres()) * fator)
     corpo = '\n\n'.join(f'=== {cabecalho} {p["pagina"]}{" — " + p["titulo"] if doc["formato"] == "xlsx" else ""} ===\n{p.get("texto_ia", p["texto"])[:limite]}'
                         for p in paginas)
-    esquema = modelo_extracao(regra.id)
-    sistema = (SISTEMA_EXTRACAO_GENERICA if esquema is ExtracaoIA else SISTEMA_EXTRACAO) + '\nREGRAS\n' + regras_base.texto_para_ia(regra, data)
-    pedido = {'options': {'temperature': 0, 'num_ctx': ia_local.contexto(), 'num_predict': SAIDA_EXTRACAO},
+    nome_secao = secao.id if secao is not None else 'principal'
+    esquema = modelo_extracao(regra.id, nome_secao)
+    sistema = ((SISTEMA_EXTRACAO_GENERICA if esquema is ExtracaoIA else SISTEMA_EXTRACAO) + '\nREGRAS\n'
+               + regras_base.texto_para_ia(regra, data, nome_secao))
+    pedido = {'options': {'temperature': 0, 'num_ctx': ia_local.contexto(), 'num_predict': SAIDA_EXTRACAO if secao is None else SAIDA_SECAO},
               'messages': [{'role': 'system', 'content': sistema},
                            {'role': 'user', 'content': f'DOCUMENTO: {ident.tipo_documento}\nENTIDADE: {ident.entidade}\nPERÍODO: {ident.periodo}\n\n{corpo}'}]}
-    extraido, uso = ia_local.pedir_json('extracao', VERSAO, pedido, esquema)
+    extraido, uso = ia_local.pedir_json('extracao' if secao is None else f'extracao_{nome_secao}', VERSAO, pedido, esquema)
     return extraido, uso, paginas, omitidas
+
+
+def extrair_com_repeticao(doc, ident, regra, data, secao=None):
+    """Extrai; se o Ollama cortou o pedido, repete com metade das páginas. Devolve (extraido, usos, paginas, omitidas, repetiu)."""
+    extraido, uso, paginas, omitidas = extrair(doc, ident, regra, data, 1.0, secao)
+    if not cortado(uso):
+        return extraido, [uso], paginas, omitidas, False
+    extraido, uso2, paginas, omitidas = extrair(doc, ident, regra, data, .5, secao)
+    if cortado(uso2):
+        raise HTTPException(502, 'O documento não coube no pedido ao modelo local, mesmo com menos páginas. '
+                                 'Aumente CONTASCLARAS_OLLAMA_CONTEXTO em backend/.env, se a placa gráfica o permitir.')
+    return extraido, [uso, uso2], paginas, omitidas, True
 
 
 # ------------------------------------------------------------------ conferência
@@ -554,8 +649,15 @@ def numeros(valores):
     return por_id, grupos
 
 
-def calcular_contas(valores, regra, propostas):
+def calcular_contas(valores, regra, propostas, data_referencia=None):
+    """Contas, indicadores (com leitura) e valores derivados (somas por código e tempo decorrido)."""
     por_id, grupos = numeros(valores)
+    derivados, mostrar, avisos = leituras.agregados(valores, regra)
+    for k, v in derivados.items():
+        por_id.setdefault(k, v)
+    tempo = leituras.tempo_decorrido(data_referencia) if data_referencia else None
+    if tempo is not None:
+        por_id['tempo_decorrido'] = tempo
     conhecidos = {v['id'] for v in valores} | {r.id for r in regra.valores}
     grupos_conhecidos = {v['grupo'] for v in valores if v['grupo']} | {g.id for g in regra.grupos}
     contas = [{'descricao': c.descricao, 'formula': c.formula, 'origem': 'regra'} for c in regra.verificacoes]
@@ -577,8 +679,10 @@ def calcular_contas(valores, regra, propostas):
     for ind in regra.indicadores:
         v = formulas.calcular_indicador(ind.formula, por_id, grupos)
         if v is not None:
-            indicadores.append({'id': ind.id, 'rotulo': ind.rotulo, 'valor': formatar(v), 'unidade': ind.unidade, 'formula': ind.formula})
-    return verificacoes, indicadores
+            indicadores.append({'id': ind.id, 'rotulo': ind.rotulo, 'valor': formatar(v), 'unidade': ind.unidade, 'formula': ind.formula,
+                                'explicacao': ind.explicacao, 'leitura': leituras.leitura(ind, v)})
+    extra = {'agregados': [{**x, 'valor': formatar(x['valor'])} for x in mostrar], 'avisos': avisos}
+    return verificacoes, indicadores, extra
 
 
 def estado_revisao(a, regra):
@@ -660,22 +764,35 @@ def etapas(conteudo, nome, entidade, data):
             doc = filtrar_entidade(doc, coluna, entidade)
     regra = regras_base.regra(ident.regra_id)
     yield progresso('extracao', f'A IA local está a extrair os valores ({regra.nome}). Pode demorar alguns minutos.', modelo=m)
-    extraido, uso_ex, paginas, omitidas = extrair(doc, ident, regra, data)
-    usos.append(uso_ex)
-    if cortado(uso_ex):  # o Ollama cortou o pedido (e com ele as instruções): de novo com metade das páginas
-        yield progresso('extracao', 'O pedido excedeu o contexto do modelo; a IA local está a extrair de novo com menos páginas…', modelo=m)
-        extraido, uso_ex, paginas, omitidas = extrair(doc, ident, regra, data, .5)
-        usos.append(uso_ex)
-        if cortado(uso_ex):
-            raise HTTPException(502, 'O documento não coube no pedido ao modelo local, mesmo com menos páginas. '
-                                     'Aumente CONTASCLARAS_OLLAMA_CONTEXTO em backend/.env, se a placa gráfica o permitir.')
+    extraido, usos_ex, paginas, omitidas, repetiu = extrair_com_repeticao(doc, ident, regra, data)
+    usos += usos_ex
+    itens, observacoes, alertas_secoes = itens_extraidos(extraido, regra), list(extraido.observacoes), []
+    lidas = {p['pagina']: p for p in paginas}
+    for secao in regra.secoes:
+        if not any(v.secao == secao.id for v in regra.valores) and not any(g.secao == secao.id for g in regra.grupos):
+            continue
+        yield progresso('extracao', f'A IA local está a extrair: {secao.rotulo[:1].lower() + secao.rotulo[1:]}…', modelo=m)
+        try:
+            extra, usos_s, paginas_s, _, _ = extrair_com_repeticao(doc, ident, regra, data, secao)
+        except HTTPException as e:
+            alertas_secoes.append(_alerta(f'secao_{secao.id}', f'{secao.rotulo}: não lidos', f'{e.detail} Os restantes valores foram lidos.'))
+            continue
+        usos += usos_s
+        itens += itens_extraidos(extra, regra, secao.id)
+        observacoes += list(extra.observacoes)
+        lidas.update({p['pagina']: p for p in paginas_s})
+    paginas = [lidas[n] for n in sorted(lidas)]
     yield progresso('conferencia', 'A conferir cada valor na fonte e as contas…')
     titulos = {p['pagina']: p['titulo'] for p in doc['paginas']}
     localizador = Localizador(doc)
-    valores, repetidos, sem_designacao = valores_da_ia(itens_extraidos(extraido, regra), localizador)
+    valores, repetidos, sem_designacao = valores_da_ia(itens, localizador)
     correcoes = reconciliar(valores, regra, localizador)
-    verificacoes, indicadores = calcular_contas(valores, regra, [v.model_dump() for v in extraido.verificacoes])
+    verificacoes, indicadores, derivados = calcular_contas(valores, regra, [v.model_dump() for v in getattr(extraido, 'verificacoes', [])],
+                                                           ident.data_referencia)
     alertas = [_alerta(f'identificacao_{i}', 'Identificação por confirmar', t) for i, t in enumerate(avisos_identificacao(ident, doc))]
+    alertas += alertas_secoes
+    for i, aviso in enumerate(derivados['avisos']):
+        alertas.append(_alerta(f'agregados_{i}', 'Somas por tipo não calculadas', aviso))
     if correcoes:
         alertas.append(_alerta('valores_corrigidos', 'Valores corrigidos pela aplicação',
                                'Para as contas das regras coincidirem, a aplicação trocou por valores do próprio documento: '
@@ -696,7 +813,7 @@ def etapas(conteudo, nome, entidade, data):
         alertas.append(_alerta('paginas_omitidas', 'Páginas não enviadas à IA',
                                f'Para caber no limite do modelo, a IA leu as primeiras páginas indicadas e não as páginas/folhas '
                                f'{", ".join(map(str, omitidas))}. Se faltar algum valor, acrescente-o na revisão.'))
-    for i, o in enumerate(list(ident.observacoes) + list(extraido.observacoes)):
+    for i, o in enumerate(list(ident.observacoes) + observacoes):
         alertas.append(_alerta(f'nota_ia_{i}', 'Nota da IA local', o[:300]))
     if regra.id == 'generico':
         alertas.append(_alerta('sem_regras', 'Tipo sem regras específicas',
@@ -710,7 +827,11 @@ def etapas(conteudo, nome, entidade, data):
                            'fonte_entidade': ident.fonte_entidade.model_dump(), 'periodo': ident.periodo,
                            'data_referencia': ident.data_referencia, 'fonte_periodo': ident.fonte_periodo.model_dump()},
          'regras': regras_base.resumo_publico(regra, data),
-         'grupos_regra': [{'id': g.id, 'rotulo': g.rotulo} for g in regra.grupos],
+         'grupos_regra': [{'id': c.id, 'rotulo': f'{g.rotulo} — {c.rotulo.lower()}' if g.colunas else g.rotulo}
+                          for g in regra.grupos for c in regras_base.colunas(g)],
+         'listas_regra': [{'id': g.id, 'rotulo': g.rotulo, 'colunas': [{'id': c.id, 'rotulo': c.rotulo} for c in g.colunas]}
+                          for g in regra.grupos if g.colunas],
+         'agregados': derivados['agregados'],
          'paginas_lidas': [{'pagina': p['pagina'], 'titulo': p['titulo']} for p in paginas],
          'valores': valores, 'verificacoes': verificacoes, 'indicadores': indicadores, 'alertas': alertas,
          'origem': {'modelo': m},
@@ -807,7 +928,8 @@ def rever(conteudo, nome, revisao):
         return base, ctx  # nada mudou: a análise (e a assinatura) é a da preparação
     a['valores'] = valores
     propostas = [{'descricao': v['descricao'], 'formula': v['formula']} for v in base['verificacoes'] if v['origem'] == 'ia']
-    a['verificacoes'], a['indicadores'] = calcular_contas(valores, ctx['regra'], propostas)
+    a['verificacoes'], a['indicadores'], derivados = calcular_contas(valores, ctx['regra'], propostas, base['identificacao']['data_referencia'])
+    a['agregados'] = derivados['agregados']
     a['alteracoes'] = alteracoes
     a['assinatura_origem'] = base['assinatura']
     estado_revisao(a, ctx['regra'])
@@ -832,20 +954,23 @@ class AnaliseTexto(BaseModel):
     pontos: list[str] = Field(max_length=8)
 
 
-MAX_PONTOS, MAX_CARACTERES_PONTO, MAX_TITULO = 5, 260, 90
+MAX_PONTOS, MAX_CARACTERES_PONTO, MAX_TITULO = 6, 320, 90
 SISTEMA_ANALISE = (
-    'Escreva o texto de análise de uma apresentação sobre um documento financeiro de uma entidade pública portuguesa. '
-    'Português de Portugal, tom informativo, claro e neutro, para quem não é especialista.\n'
+    'Escreva o texto de análise de uma apresentação pública sobre um documento financeiro de uma autarquia portuguesa, '
+    'para cidadãos e eleitos locais (por exemplo, numa sessão da assembleia de freguesia ou municipal). '
+    'Português de Portugal, tom informativo, claro e neutro; frases curtas; sem siglas nem códigos de classificação.\n'
     'Use apenas os FACTOS. Cada número tem de aparecer nos FACTOS exatamente como está, no mesmo formato. '
-    'Não calcule números novos, não arredonde e não some valores.\n'
+    'Não calcule números novos, não arredonde e não some valores. As LEITURAS já estão calculadas: use-as como estão.\n'
+    'Explique em poucas palavras o significado de cada termo técnico na primeira vez que o usar (o campo significado ajuda).\n'
     'Siga as ORIENTAÇÕES e respeite os CUIDADOS e o ENQUADRAMENTO EM VIGOR (pode citá-lo pelo diploma e artigo). '
     'Não afirme cumprimento ou incumprimento legal que os factos não permitam concluir.\n'
     'Não avalie a gestão, não atribua causas, não faça previsões nem recomendações e não use juízos de valor.\n'
-    'Título com no máximo 8 palavras. Entre 3 e 5 pontos, cada um com no máximo 35 palavras.')
+    'Título com no máximo 10 palavras, com a mensagem principal. Entre 4 e 6 pontos, cada um com no máximo 40 palavras, '
+    'do mais importante para o menos importante.')
 
 
 def unidade_texto(unidade):
-    return {'EUR': ' €', '%': '%'}.get(unidade, (' ' + unidade) if unidade else '')
+    return {'EUR': ' €', '%': '%', 'p.p.': ' pontos percentuais'}.get(unidade, (' ' + unidade) if unidade else '')
 
 
 def factos(a, regra):
@@ -854,7 +979,10 @@ def factos(a, regra):
          'periodo': a['identificacao']['periodo'],
          'data_de_submissao': date.fromisoformat(a['data_submissao']).strftime('%d/%m/%Y'),
          'valores': [{'valor': v['rotulo'], 'montante': v['valor'] + unidade_texto(v['unidade'])} for v in valores if not v['grupo']],
-         'indicadores_calculados': [{'indicador': i['rotulo'], 'valor': i['valor'] + unidade_texto(i['unidade'])} for i in a['indicadores']],
+         'indicadores_calculados': [{'indicador': i['rotulo'], 'valor': i['valor'] + unidade_texto(i['unidade']),
+                                     **({'significado': i['explicacao']} if i.get('explicacao') else {})} for i in a['indicadores']],
+         'leituras': [f'{i["rotulo"]}: {i["valor"]}{unidade_texto(i["unidade"])} — {i["leitura"]}.' for i in a['indicadores'] if i.get('leitura')],
+         'somas_por_tipo': [{'soma': x['rotulo'], 'montante': x['valor'] + unidade_texto(x['unidade'])} for x in a.get('agregados', [])],
          'contas_conferidas': [{'conta': v['descricao'], 'resultado': 'coincide' if v['estado'] == 'coincide' else 'não coincide (confirmado na revisão)'}
                                for v in a['verificacoes'] if v['estado'] in ('coincide', 'difere')]}
     grupos = {}
@@ -868,6 +996,9 @@ def factos(a, regra):
                                'peso_no_grupo': (formatar(decimal(v['valor']) / total * 100) + '%') if total else 'não calculável'}
                               for v in linhas]
     f['enquadramento_em_vigor'] = [f'{d["diploma"]}, {d["disposicao"]}: {d["resumo"]}' for d in a['regras']['enquadramento']]
+    comparacoes = historico.comparar(a)
+    if comparacoes:
+        f['comparacao_com_relatorios_anteriores'] = comparacoes
     return f
 
 
@@ -909,14 +1040,28 @@ def escrever_analise(a, regra):
     f = factos(a, regra)
     sistema = (SISTEMA_ANALISE + '\n\nORIENTAÇÕES:\n' + '\n'.join(f'- {x}' for x in regra.analise)
                + '\n\nCUIDADOS:\n' + '\n'.join(f'- {x}' for x in regra.cuidados))
-    pedido = {'options': {'temperature': 0, 'num_ctx': ia_local.contexto(), 'num_predict': SAIDA_ANALISE},
-              'messages': [{'role': 'system', 'content': sistema},
-                           {'role': 'user', 'content': 'FACTOS (já conferidos pela aplicação):\n' + json.dumps(f, ensure_ascii=False, indent=1)}]}
-    texto, uso = ia_local.pedir_json('analise', VERSAO, pedido, AnaliseTexto)
+    mensagens = [{'role': 'system', 'content': sistema},
+                 {'role': 'user', 'content': 'FACTOS (já conferidos pela aplicação):\n' + json.dumps(f, ensure_ascii=False, indent=1)}]
+    texto = None
+    if ia_local.pensar():  # o modelo raciocina antes de escrever: texto melhor, mais lento
+        try:
+            texto, uso = ia_local.pedir_json('analise', VERSAO, {'options': {'temperature': 0, 'num_ctx': ia_local.contexto(),
+                                                                            'num_predict': SAIDA_ANALISE_PENSAR},
+                                                                'messages': mensagens}, AnaliseTexto, pensar=True)
+            if cortado(uso):
+                texto = None
+        except HTTPException as e:
+            if e.status_code == 503:
+                raise
+    if texto is None:
+        texto, uso = ia_local.pedir_json('analise', VERSAO, {'options': {'temperature': 0, 'num_ctx': ia_local.contexto(),
+                                                                        'num_predict': SAIDA_ANALISE},
+                                                            'messages': mensagens}, AnaliseTexto)
     pontos = [p.strip() for p in texto.pontos if p.strip()][:MAX_PONTOS]
     r = {'titulo': texto.titulo.strip()[:MAX_TITULO], 'pontos': [p[:MAX_CARACTERES_PONTO] for p in pontos]}
     r['numeros_nao_conferidos'] = numeros_nao_conferidos(' '.join([r['titulo'], *r['pontos']]), f)
-    r['uso'] = {k: uso.get(k) for k in ('modelo', 'segundos', 'tokens_entrada', 'tokens_saida')}
+    r['uso'] = {k: uso.get(k) for k in ('modelo', 'segundos', 'tokens_entrada', 'tokens_saida', 'pensou')}
+    r['comparacoes'] = f.get('comparacao_com_relatorios_anteriores', [])
     return r
 
 

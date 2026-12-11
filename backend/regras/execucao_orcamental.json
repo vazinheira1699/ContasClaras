@@ -1,7 +1,7 @@
 {
   "id": "execucao_orcamental",
   "nome": "Execução orçamental / informação sobre a situação financeira (autarquia local)",
-  "revisto_em": "2026-12-10",
+  "revisto_em": "2026-12-11",
   "descricao": "Relatório da execução do orçamento até uma data (receita prevista e cobrada, despesa com dotações e paga, saldo), incluindo a informação escrita sobre a situação financeira apresentada às sessões ordinárias da assembleia.",
   "indicadores_tipo": [
     "relatório financeiro",
@@ -31,6 +31,14 @@
       "em_vigor_desde": "2017-01-01",
       "em_vigor_ate": null,
       "ligacao": "https://diariodarepublica.pt/dr/detalhe/decreto-lei/192-2015-70262478"
+    },
+    {
+      "diploma": "Decreto-Lei n.º 26/2002, de 14 de fevereiro (classificador económico das receitas e despesas públicas)",
+      "disposicao": "Anexos I e II",
+      "em_vigor_desde": "2002-02-15",
+      "em_vigor_ate": null,
+      "resumo": "Distingue receitas e despesas correntes e de capital. Receita corrente: capítulos 01 a 08; de capital: 09 a 13; outras: 15 (reposições) e 16 (saldo da gerência anterior). Despesa corrente: agrupamentos 01 a 06; de capital: 07 a 11.",
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/decreto-lei/26-2002-284358"
     },
     {
       "diploma": "Lei n.º 73/2013, de 3 de setembro (regime financeiro das autarquias locais e das entidades intermunicipais)",
@@ -67,7 +75,10 @@
       "rotulo": "Saldo da gerência anterior",
       "descricao": "Saldo transitado do ano anterior. Use o quadro do resultado da execução (por exemplo, a linha «Saldo Ano Anterior (1)» do quadro «Execução Orçamental»). A rubrica 16 do quadro da receita só serve se tiver valor; se estiver a zero, o saldo está no quadro do resultado.",
       "obrigatorio": true,
-      "designacao": ["saldo", "anterior"]
+      "designacao": [
+        "saldo",
+        "anterior"
+      ]
     },
     {
       "id": "despesa_dotacoes",
@@ -86,33 +97,155 @@
       "rotulo": "Saldo de execução orçamental",
       "descricao": "Saldo apresentado pelo documento (saldo anterior + receita cobrada − despesa paga). Só se o documento o apresentar; não calcule.",
       "obrigatorio": true,
-      "designacao": ["saldo"]
+      "designacao": [
+        "saldo"
+      ]
     },
     {
-      "id": "receita_corrente_cobrada",
-      "rotulo": "Receita corrente cobrada",
-      "descricao": "Só se o documento tiver uma linha com esta designação (por exemplo, «Receitas correntes» ou «Total da receita corrente»). Um capítulo, como Transferências correntes, não é a receita corrente. Se não houver, deixe vazio.",
+      "id": "receita_corrente_periodo",
+      "rotulo": "Receita corrente recebida no período",
+      "descricao": "Linha «Receita corrente» na demonstração do desempenho orçamental (recebimentos e pagamentos do período), coluna TOTAL.",
       "obrigatorio": false,
-      "designacao": ["receita", "corrente"]
+      "secao": "complementar",
+      "designacao": [
+        "receita",
+        "corrente"
+      ]
     },
     {
-      "id": "despesa_corrente_paga",
-      "rotulo": "Despesa corrente paga",
-      "descricao": "Só se o documento tiver uma linha com esta designação (por exemplo, «Despesas correntes» ou «Total da despesa corrente»). O total da despesa não é a despesa corrente. Se não houver, deixe vazio.",
+      "id": "receita_corrente_homologo",
+      "rotulo": "Receita corrente no mesmo período do ano anterior",
+      "descricao": "Mesma linha «Receita corrente» na demonstração do desempenho orçamental (recebimentos e pagamentos do período), coluna n-1 (ano anterior).",
       "obrigatorio": false,
-      "designacao": ["despesa", "corrente"]
+      "secao": "complementar",
+      "designacao": [
+        "receita",
+        "corrente"
+      ]
+    },
+    {
+      "id": "receita_capital_periodo",
+      "rotulo": "Receita de capital recebida no período",
+      "descricao": "Linha «Receita de capital» na demonstração do desempenho orçamental (recebimentos e pagamentos do período), coluna TOTAL.",
+      "obrigatorio": false,
+      "secao": "complementar",
+      "designacao": [
+        "receita",
+        "capital"
+      ]
+    },
+    {
+      "id": "receita_capital_homologo",
+      "rotulo": "Receita de capital no mesmo período do ano anterior",
+      "descricao": "Mesma linha «Receita de capital» na demonstração do desempenho orçamental (recebimentos e pagamentos do período), coluna n-1.",
+      "obrigatorio": false,
+      "secao": "complementar",
+      "designacao": [
+        "receita",
+        "capital"
+      ]
+    },
+    {
+      "id": "despesa_corrente_periodo",
+      "rotulo": "Despesa corrente paga no período",
+      "descricao": "Linha «Despesa corrente» na demonstração do desempenho orçamental (recebimentos e pagamentos do período), coluna TOTAL.",
+      "obrigatorio": false,
+      "secao": "complementar",
+      "designacao": [
+        "despesa",
+        "corrente"
+      ]
+    },
+    {
+      "id": "despesa_corrente_homologo",
+      "rotulo": "Despesa corrente no mesmo período do ano anterior",
+      "descricao": "Mesma linha «Despesa corrente» na demonstração do desempenho orçamental (recebimentos e pagamentos do período), coluna n-1.",
+      "obrigatorio": false,
+      "secao": "complementar",
+      "designacao": [
+        "despesa",
+        "corrente"
+      ]
+    },
+    {
+      "id": "despesa_capital_periodo",
+      "rotulo": "Despesa de capital paga no período",
+      "descricao": "Linha «Despesa de capital» na demonstração do desempenho orçamental (recebimentos e pagamentos do período), coluna TOTAL.",
+      "obrigatorio": false,
+      "secao": "complementar",
+      "designacao": [
+        "despesa",
+        "capital"
+      ]
+    },
+    {
+      "id": "despesa_capital_homologo",
+      "rotulo": "Despesa de capital no mesmo período do ano anterior",
+      "descricao": "Mesma linha «Despesa de capital» na demonstração do desempenho orçamental (recebimentos e pagamentos do período), coluna n-1.",
+      "obrigatorio": false,
+      "secao": "complementar",
+      "designacao": [
+        "despesa",
+        "capital"
+      ]
+    },
+    {
+      "id": "compromissos_assumidos",
+      "rotulo": "Compromissos assumidos",
+      "descricao": "Linha do total da demonstração de execução orçamental da despesa (NCP 26), coluna «Compromissos».",
+      "obrigatorio": false,
+      "secao": "complementar"
+    },
+    {
+      "id": "obrigacoes_por_pagar",
+      "rotulo": "Obrigações por pagar",
+      "descricao": "Linha do total da demonstração de execução orçamental da despesa (NCP 26), coluna «Obrigações por pagar».",
+      "obrigatorio": false,
+      "secao": "complementar"
+    },
+    {
+      "id": "disponibilidades",
+      "rotulo": "Disponibilidades de tesouraria",
+      "descricao": "Linha «Total de disponibilidades» do resumo diário de tesouraria, coluna do saldo final («Saldo para o dia seguinte»).",
+      "obrigatorio": false,
+      "secao": "complementar",
+      "designacao": [
+        "disponibilidades"
+      ]
     }
   ],
   "grupos": [
     {
-      "id": "receita_cobrada_capitulo",
-      "rotulo": "Receita cobrada por capítulo",
-      "descricao": "Um valor por capítulo económico da receita, coluna da receita cobrada: só as linhas de capítulo (por exemplo 05 ou 0500000000), não as rubricas de detalhe; excluindo o capítulo 16 (saldo da gerência anterior). O rótulo inclui o código e o nome do capítulo."
+      "id": "receita_capitulo",
+      "rotulo": "Receita por capítulo",
+      "classificacao": "receita",
+      "descricao": "Quadro da receita por capítulo económico: só as linhas de capítulo (por exemplo 05 ou 0500000000), não as rubricas de detalhe; excluir o capítulo 16 (saldo da gerência anterior). O rótulo inclui o código e o nome do capítulo.",
+      "colunas": [
+        {
+          "id": "receita_prevista_capitulo",
+          "rotulo": "Previsto"
+        },
+        {
+          "id": "receita_cobrada_capitulo",
+          "rotulo": "Cobrado"
+        }
+      ]
     },
     {
-      "id": "despesa_paga_capitulo",
-      "rotulo": "Despesa paga por capítulo",
-      "descricao": "Um valor por agrupamento económico da despesa, coluna da despesa paga: só as linhas de agrupamento (por exemplo 01 ou 0100000000), não as rubricas de detalhe. O rótulo inclui o código e o nome."
+      "id": "despesa_capitulo",
+      "rotulo": "Despesa por agrupamento",
+      "classificacao": "despesa",
+      "descricao": "Quadro da despesa por agrupamento económico: só as linhas de agrupamento (por exemplo 01 ou 0100000000), não as rubricas de detalhe. O rótulo inclui o código e o nome.",
+      "colunas": [
+        {
+          "id": "despesa_dotacoes_capitulo",
+          "rotulo": "Dotações"
+        },
+        {
+          "id": "despesa_paga_capitulo",
+          "rotulo": "Pago"
+        }
+      ]
     }
   ],
   "verificacoes": [
@@ -125,35 +258,225 @@
       "formula": "soma(receita_cobrada_capitulo) = receita_cobrada"
     },
     {
-      "descricao": "Soma da despesa paga por capítulo = despesa paga",
+      "descricao": "Soma da receita prevista por capítulo = receita prevista",
+      "formula": "soma(receita_prevista_capitulo) = receita_prevista"
+    },
+    {
+      "descricao": "Soma da despesa paga por agrupamento = despesa paga",
       "formula": "soma(despesa_paga_capitulo) = despesa_paga"
+    },
+    {
+      "descricao": "Soma das dotações por agrupamento = dotações da despesa",
+      "formula": "soma(despesa_dotacoes_capitulo) = despesa_dotacoes"
     }
   ],
   "indicadores": [
     {
+      "id": "tempo_decorrido",
+      "rotulo": "Tempo decorrido do ano",
+      "formula": "tempo_decorrido",
+      "unidade": "%",
+      "explicacao": "Parte do ano já decorrida na data de referência; serve de comparação para as taxas de execução."
+    },
+    {
       "id": "taxa_execucao_receita",
       "rotulo": "Taxa de execução da receita",
       "formula": "receita_cobrada / receita_prevista * 100",
-      "unidade": "%"
+      "unidade": "%",
+      "explicacao": "Receita cobrada em percentagem da receita prevista para o ano."
+    },
+    {
+      "id": "ritmo_receita",
+      "rotulo": "Execução da receita face ao tempo decorrido",
+      "formula": "receita_cobrada / receita_prevista * 100 - tempo_decorrido",
+      "unidade": "p.p.",
+      "explicacao": "Diferença, em pontos percentuais, entre a taxa de execução da receita e o tempo decorrido do ano.",
+      "faixas": [
+        {
+          "ate": -10,
+          "texto": "abaixo do ritmo do ano"
+        },
+        {
+          "ate": 10,
+          "texto": "em linha com o tempo decorrido do ano"
+        },
+        {
+          "texto": "acima do ritmo do ano"
+        }
+      ]
     },
     {
       "id": "taxa_execucao_despesa",
       "rotulo": "Taxa de execução da despesa",
       "formula": "despesa_paga / despesa_dotacoes * 100",
-      "unidade": "%"
+      "unidade": "%",
+      "explicacao": "Despesa paga em percentagem das dotações (o que o orçamento permite gastar no ano)."
+    },
+    {
+      "id": "ritmo_despesa",
+      "rotulo": "Execução da despesa face ao tempo decorrido",
+      "formula": "despesa_paga / despesa_dotacoes * 100 - tempo_decorrido",
+      "unidade": "p.p.",
+      "explicacao": "Diferença, em pontos percentuais, entre a taxa de execução da despesa e o tempo decorrido do ano.",
+      "faixas": [
+        {
+          "ate": -10,
+          "texto": "abaixo do ritmo do ano"
+        },
+        {
+          "ate": 10,
+          "texto": "em linha com o tempo decorrido do ano"
+        },
+        {
+          "texto": "acima do ritmo do ano"
+        }
+      ]
+    },
+    {
+      "id": "saldo_periodo",
+      "rotulo": "Saldo do período (sem o saldo do ano anterior)",
+      "formula": "receita_cobrada - despesa_paga",
+      "unidade": "EUR",
+      "explicacao": "Receita cobrada menos despesa paga desde o início do ano, sem contar o saldo que transitou do ano anterior.",
+      "faixas": [
+        {
+          "ate": -0.01,
+          "texto": "a despesa paga foi superior à receita cobrada no período"
+        },
+        {
+          "texto": "a receita cobrada cobriu a despesa paga no período"
+        }
+      ]
+    },
+    {
+      "id": "peso_transferencias",
+      "rotulo": "Peso das transferências na receita cobrada",
+      "formula": "transferencias_cobradas / receita_cobrada * 100",
+      "unidade": "%",
+      "explicacao": "Transferências correntes e de capital (capítulos 06 e 10), recebidas do Estado, do município ou de outras entidades.",
+      "faixas": [
+        {
+          "ate": 50,
+          "texto": "menos de metade da receita cobrada veio de transferências"
+        },
+        {
+          "texto": "mais de metade da receita cobrada veio de transferências"
+        }
+      ]
+    },
+    {
+      "id": "peso_receitas_proprias",
+      "rotulo": "Peso das receitas próprias na receita cobrada",
+      "formula": "receitas_proprias_cobradas / receita_cobrada * 100",
+      "unidade": "%",
+      "explicacao": "Impostos, taxas, rendimentos, vendas e outras receitas geradas pela própria autarquia."
     },
     {
       "id": "saldo_corrente",
-      "rotulo": "Receita corrente cobrada − despesa corrente paga",
+      "rotulo": "Receita corrente − despesa corrente",
       "formula": "receita_corrente_cobrada - despesa_corrente_paga",
-      "unidade": "EUR"
+      "unidade": "EUR",
+      "explicacao": "Receita corrente cobrada menos despesa corrente paga no período. A regra do equilíbrio corrente (art. 40.º, n.º 2, da Lei n.º 73/2013) avalia-se no ano completo.",
+      "faixas": [
+        {
+          "ate": -0.01,
+          "texto": "a receita corrente não cobriu a despesa corrente no período"
+        },
+        {
+          "texto": "a receita corrente cobriu a despesa corrente no período"
+        }
+      ]
+    },
+    {
+      "id": "execucao_investimento",
+      "rotulo": "Execução da despesa de capital (investimento)",
+      "formula": "despesa_capital_paga / despesa_capital_dotacoes * 100",
+      "unidade": "%",
+      "explicacao": "Despesa de capital paga (agrupamentos 07 a 11: obras, equipamentos e outros investimentos) em percentagem das dotações."
+    },
+    {
+      "id": "ritmo_investimento",
+      "rotulo": "Execução do investimento face ao tempo decorrido",
+      "formula": "despesa_capital_paga / despesa_capital_dotacoes * 100 - tempo_decorrido",
+      "unidade": "p.p.",
+      "explicacao": "Diferença entre a execução da despesa de capital e o tempo decorrido do ano.",
+      "faixas": [
+        {
+          "ate": -10,
+          "texto": "abaixo do ritmo do ano"
+        },
+        {
+          "ate": 10,
+          "texto": "em linha com o tempo decorrido do ano"
+        },
+        {
+          "texto": "acima do ritmo do ano"
+        }
+      ]
+    },
+    {
+      "id": "peso_pessoal",
+      "rotulo": "Peso das despesas com pessoal na despesa paga",
+      "formula": "despesa_pessoal_paga / despesa_paga * 100",
+      "unidade": "%",
+      "explicacao": "Despesas com pessoal (agrupamento 01) em percentagem da despesa paga."
+    },
+    {
+      "id": "variacao_receita_corrente",
+      "rotulo": "Receita corrente face ao mesmo período do ano anterior",
+      "formula": "(receita_corrente_periodo / receita_corrente_homologo - 1) * 100",
+      "unidade": "%",
+      "explicacao": "Variação da receita corrente recebida face ao mesmo período do ano anterior (demonstração do desempenho orçamental).",
+      "faixas": [
+        {
+          "ate": -0.005,
+          "texto": "diminuiu face ao mesmo período do ano anterior"
+        },
+        {
+          "ate": 0.005,
+          "texto": "manteve-se face ao mesmo período do ano anterior"
+        },
+        {
+          "texto": "aumentou face ao mesmo período do ano anterior"
+        }
+      ]
+    },
+    {
+      "id": "variacao_despesa_corrente",
+      "rotulo": "Despesa corrente face ao mesmo período do ano anterior",
+      "formula": "(despesa_corrente_periodo / despesa_corrente_homologo - 1) * 100",
+      "unidade": "%",
+      "explicacao": "Variação da despesa corrente paga face ao mesmo período do ano anterior.",
+      "faixas": [
+        {
+          "ate": -0.005,
+          "texto": "diminuiu face ao mesmo período do ano anterior"
+        },
+        {
+          "ate": 0.005,
+          "texto": "manteve-se face ao mesmo período do ano anterior"
+        },
+        {
+          "texto": "aumentou face ao mesmo período do ano anterior"
+        }
+      ]
+    },
+    {
+      "id": "compromissos_dotacoes",
+      "rotulo": "Dotações já comprometidas",
+      "formula": "compromissos_assumidos / despesa_dotacoes * 100",
+      "unidade": "%",
+      "explicacao": "Compromissos assumidos em percentagem das dotações da despesa do ano."
     }
   ],
   "analise": [
-    "Referir a data de referência: os valores são acumulados desde o início do ano até essa data.",
-    "Comparar receita cobrada com receita prevista e despesa paga com dotações (taxas de execução).",
-    "Explicar a composição do saldo: saldo anterior + receita cobrada − despesa paga.",
-    "Indicar os capítulos com maior peso na receita cobrada e na despesa paga."
+    "Escrever para cidadãos e eleitos locais: frases curtas, sem siglas e sem códigos; explicar cada termo técnico na primeira vez (por exemplo, dotações: o que o orçamento permite gastar no ano).",
+    "Começar pela mensagem principal: como avançaram a receita e a despesa face ao tempo decorrido do ano, usando as LEITURAS.",
+    "Explicar o saldo: quanto vem do ano anterior e quanto resulta do próprio período (saldo do período).",
+    "Dizer de onde vem a receita (transferências e receitas próprias) e em que se gasta (agrupamentos com mais peso, pessoal).",
+    "Referir o investimento (despesa de capital) e, se existirem, os compromissos assumidos, as obrigações por pagar e as disponibilidades de tesouraria.",
+    "Se houver comparação com o mesmo período do ano anterior ou com relatórios anteriores, referir a evolução.",
+    "Referir uma vez que os valores são acumulados desde o início do ano até à data de referência."
   ],
   "cuidados": [
     "O saldo de execução não é lucro nem excedente de gestão.",
@@ -161,6 +484,132 @@
     "Dotações não são despesa paga.",
     "Não atribuir causas a variações que o documento não explique.",
     "A regra do equilíbrio orçamental mede-se no ano completo; num período parcial não concluir sobre o seu cumprimento.",
-    "Se a rubrica 16 estiver a zero e o saldo anterior só constar do quadro de resultado, os totais da receita não incluem esse saldo."
+    "Se a rubrica 16 estiver a zero e o saldo anterior só constar do quadro de resultado, os totais da receita não incluem esse saldo.",
+    "As taxas de execução comparam-se com o tempo decorrido, mas receitas e despesas não se distribuem por igual ao longo do ano: usar as leituras, sem concluir sobre a gestão.",
+    "Compromissos e obrigações por pagar são compromissos de despesa, não dívida de médio e longo prazo.",
+    "Disponibilidades de tesouraria incluem dinheiro de terceiros (operações não orçamentais) quando o documento assim as apresenta."
+  ],
+  "secoes": [
+    {
+      "id": "complementar",
+      "rotulo": "Desempenho orçamental, compromissos e tesouraria",
+      "procurar": [
+        "n-1",
+        "Execução Orçamental da Despesa@ultima",
+        "Total de disponibilidades"
+      ]
+    }
+  ],
+  "agregados": [
+    {
+      "id": "receita_corrente_cobrada",
+      "rotulo": "Receita corrente cobrada (capítulos 01 a 08)",
+      "grupo": "receita_cobrada_capitulo",
+      "codigos": [
+        "01",
+        "02",
+        "03",
+        "04",
+        "05",
+        "06",
+        "07",
+        "08"
+      ]
+    },
+    {
+      "id": "receita_capital_cobrada",
+      "rotulo": "Receita de capital cobrada (capítulos 09 a 13)",
+      "grupo": "receita_cobrada_capitulo",
+      "codigos": [
+        "09",
+        "10",
+        "11",
+        "12",
+        "13"
+      ]
+    },
+    {
+      "id": "receita_corrente_prevista",
+      "rotulo": "Receita corrente prevista (capítulos 01 a 08)",
+      "grupo": "receita_prevista_capitulo",
+      "codigos": [
+        "01",
+        "02",
+        "03",
+        "04",
+        "05",
+        "06",
+        "07",
+        "08"
+      ]
+    },
+    {
+      "id": "transferencias_cobradas",
+      "rotulo": "Transferências recebidas (capítulos 06 e 10)",
+      "grupo": "receita_cobrada_capitulo",
+      "codigos": [
+        "06",
+        "10"
+      ]
+    },
+    {
+      "id": "receitas_proprias_cobradas",
+      "rotulo": "Receitas próprias cobradas (capítulos 01, 02, 04, 05, 07, 08 e 09)",
+      "grupo": "receita_cobrada_capitulo",
+      "codigos": [
+        "01",
+        "02",
+        "04",
+        "05",
+        "07",
+        "08",
+        "09"
+      ]
+    },
+    {
+      "id": "despesa_corrente_paga",
+      "rotulo": "Despesa corrente paga (agrupamentos 01 a 06)",
+      "grupo": "despesa_paga_capitulo",
+      "codigos": [
+        "01",
+        "02",
+        "03",
+        "04",
+        "05",
+        "06"
+      ]
+    },
+    {
+      "id": "despesa_capital_paga",
+      "rotulo": "Despesa de capital paga (agrupamentos 07 a 11)",
+      "grupo": "despesa_paga_capitulo",
+      "codigos": [
+        "07",
+        "08",
+        "09",
+        "10",
+        "11"
+      ]
+    },
+    {
+      "id": "despesa_capital_dotacoes",
+      "rotulo": "Dotações da despesa de capital (agrupamentos 07 a 11)",
+      "grupo": "despesa_dotacoes_capitulo",
+      "codigos": [
+        "07",
+        "08",
+        "09",
+        "10",
+        "11"
+      ]
+    },
+    {
+      "id": "despesa_pessoal_paga",
+      "rotulo": "Despesas com pessoal pagas (agrupamento 01)",
+      "grupo": "despesa_paga_capitulo",
+      "codigos": [
+        "01"
+      ]
+    }
   ]
 }

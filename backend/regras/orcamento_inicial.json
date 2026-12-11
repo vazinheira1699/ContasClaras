@@ -1,7 +1,7 @@
 {
   "id": "orcamento_inicial",
   "nome": "Orçamento inicial / documentos previsionais (autarquia local)",
-  "revisto_em": "2026-12-10",
+  "revisto_em": "2026-12-11",
   "descricao": "Orçamento aprovado para um ano: receitas e despesas previstas por classificação económica, com totais iguais.",
   "indicadores_tipo": [
     "orçamento inicial",
@@ -52,6 +52,14 @@
       "em_vigor_desde": "2026-01-28",
       "em_vigor_ate": "2026-12-31",
       "ligacao": "https://diariodarepublica.pt/dr/detalhe/lei/42-2026-1154789324"
+    },
+    {
+      "diploma": "Decreto-Lei n.º 26/2002, de 14 de fevereiro (classificador económico das receitas e despesas públicas)",
+      "disposicao": "Anexos I e II",
+      "em_vigor_desde": "2002-02-15",
+      "em_vigor_ate": null,
+      "resumo": "Distingue receitas e despesas correntes e de capital. Receita corrente: capítulos 01 a 08; de capital: 09 a 13; outras: 15 (reposições) e 16 (saldo da gerência anterior). Despesa corrente: agrupamentos 01 a 06; de capital: 07 a 11.",
+      "ligacao": "https://diariodarepublica.pt/dr/detalhe/decreto-lei/26-2002-284358"
     }
   ],
   "valores": [
@@ -72,28 +80,40 @@
       "rotulo": "Receita corrente prevista",
       "descricao": "Só se o documento tiver uma linha com esta designação. Se não houver, deixe vazio.",
       "obrigatorio": false,
-      "designacao": ["receita", "corrente"]
+      "designacao": [
+        "receita",
+        "corrente"
+      ]
     },
     {
       "id": "despesa_corrente_prevista",
       "rotulo": "Despesa corrente prevista",
       "descricao": "Só se o documento tiver uma linha com esta designação. Se não houver, deixe vazio.",
       "obrigatorio": false,
-      "designacao": ["despesa", "corrente"]
+      "designacao": [
+        "despesa",
+        "corrente"
+      ]
     },
     {
       "id": "receita_capital_prevista",
       "rotulo": "Receita de capital prevista",
       "descricao": "Só se o documento tiver uma linha com esta designação. Se não houver, deixe vazio.",
       "obrigatorio": false,
-      "designacao": ["receita", "capital"]
+      "designacao": [
+        "receita",
+        "capital"
+      ]
     },
     {
       "id": "despesa_capital_prevista",
       "rotulo": "Despesa de capital prevista",
       "descricao": "Só se o documento tiver uma linha com esta designação. Se não houver, deixe vazio.",
       "obrigatorio": false,
-      "designacao": ["despesa", "capital"]
+      "designacao": [
+        "despesa",
+        "capital"
+      ]
     },
     {
       "id": "orcamento_anterior_total",
@@ -106,12 +126,14 @@
     {
       "id": "receita_prevista_capitulo",
       "rotulo": "Receita prevista por capítulo",
-      "descricao": "Um valor por capítulo económico da receita, do quadro da receita: só as linhas de capítulo (por exemplo 05 ou 0500000000), não as rubricas de detalhe. O rótulo inclui o código e o nome."
+      "descricao": "Um valor por capítulo económico da receita, do quadro da receita: só as linhas de capítulo (por exemplo 05 ou 0500000000), não as rubricas de detalhe. O rótulo inclui o código e o nome.",
+      "classificacao": "receita"
     },
     {
       "id": "despesa_prevista_capitulo",
       "rotulo": "Despesa prevista por capítulo",
-      "descricao": "Um valor por agrupamento económico da despesa, do quadro da despesa: só as linhas de agrupamento (por exemplo 01 ou 0100000000), não as rubricas de detalhe. O rótulo inclui o código e o nome."
+      "descricao": "Um valor por agrupamento económico da despesa, do quadro da despesa: só as linhas de agrupamento (por exemplo 01 ou 0100000000), não as rubricas de detalhe. O rótulo inclui o código e o nome.",
+      "classificacao": "despesa"
     }
   ],
   "verificacoes": [
@@ -131,25 +153,173 @@
   "indicadores": [
     {
       "id": "variacao_orcamento",
-      "rotulo": "Variação face ao orçamento inicial anterior",
+      "rotulo": "Variação do orçamento face ao ano anterior",
       "formula": "(receita_total_prevista - orcamento_anterior_total) / orcamento_anterior_total * 100",
-      "unidade": "%"
+      "unidade": "%",
+      "explicacao": "Variação do total do orçamento inicial face ao orçamento inicial do ano anterior.",
+      "faixas": [
+        {
+          "ate": -0.005,
+          "texto": "o orçamento diminuiu face ao ano anterior"
+        },
+        {
+          "ate": 0.005,
+          "texto": "o orçamento manteve-se face ao ano anterior"
+        },
+        {
+          "texto": "o orçamento aumentou face ao ano anterior"
+        }
+      ]
     },
     {
       "id": "margem_corrente_prevista",
-      "rotulo": "Receita corrente − despesa corrente prevista",
-      "formula": "receita_corrente_prevista - despesa_corrente_prevista",
-      "unidade": "EUR"
+      "rotulo": "Receita corrente prevista − despesa corrente prevista",
+      "formula": "receita_corrente_prevista_cap - despesa_corrente_prevista_cap",
+      "unidade": "EUR",
+      "explicacao": "Diferença entre a receita corrente e a despesa corrente previstas. A regra do equilíbrio corrente (art. 40.º, n.º 2, da Lei n.º 73/2013) também considera as amortizações médias de empréstimos.",
+      "faixas": [
+        {
+          "ate": -0.01,
+          "texto": "a receita corrente prevista não cobre a despesa corrente prevista"
+        },
+        {
+          "texto": "a receita corrente prevista cobre a despesa corrente prevista"
+        }
+      ]
+    },
+    {
+      "id": "peso_transferencias_previstas",
+      "rotulo": "Peso das transferências na receita prevista",
+      "formula": "transferencias_previstas / receita_total_prevista * 100",
+      "unidade": "%",
+      "explicacao": "Transferências correntes e de capital (capítulos 06 e 10) previstas, em percentagem da receita total.",
+      "faixas": [
+        {
+          "ate": 50,
+          "texto": "menos de metade da receita prevista vem de transferências"
+        },
+        {
+          "texto": "mais de metade da receita prevista vem de transferências"
+        }
+      ]
+    },
+    {
+      "id": "peso_receitas_proprias_previstas",
+      "rotulo": "Peso das receitas próprias na receita prevista",
+      "formula": "receitas_proprias_previstas / receita_total_prevista * 100",
+      "unidade": "%",
+      "explicacao": "Impostos, taxas, rendimentos, vendas e outras receitas da própria autarquia, em percentagem da receita total prevista."
+    },
+    {
+      "id": "peso_investimento_previsto",
+      "rotulo": "Peso da despesa de capital (investimento) no orçamento",
+      "formula": "despesa_capital_prevista_cap / despesa_total_prevista * 100",
+      "unidade": "%",
+      "explicacao": "Despesa de capital prevista (agrupamentos 07 a 11: obras, equipamentos e outros investimentos) em percentagem da despesa total."
+    },
+    {
+      "id": "peso_pessoal_previsto",
+      "rotulo": "Peso das despesas com pessoal no orçamento",
+      "formula": "despesa_pessoal_prevista / despesa_total_prevista * 100",
+      "unidade": "%",
+      "explicacao": "Despesas com pessoal (agrupamento 01) em percentagem da despesa total prevista."
     }
   ],
   "analise": [
-    "Apresentar o total do orçamento e o equilíbrio entre receita e despesa previstas.",
-    "Indicar os capítulos com maior peso na receita e na despesa.",
-    "Se o documento comparar com o ano anterior, referir a variação do total."
+    "Escrever para cidadãos e eleitos locais: frases curtas, sem siglas e sem códigos; explicar cada termo técnico na primeira vez.",
+    "Começar pelo total do orçamento e pela variação face ao ano anterior, se o documento a permitir.",
+    "Dizer de onde vem a receita prevista (transferências e receitas próprias) e em que se prevê gastar (agrupamentos com mais peso, pessoal, investimento).",
+    "Referir a relação entre receita corrente e despesa corrente previstas, usando a LEITURA, sem concluir sobre o cumprimento legal.",
+    "Se houver comparação com orçamentos anteriores, referir a evolução."
   ],
   "cuidados": [
     "Valores previstos não são cobranças nem pagamentos.",
     "Não concluir sobre o cumprimento do n.º 2 do art. 40.º sem as amortizações médias de empréstimos.",
     "Não atribuir causas a variações que o documento não explique."
+  ],
+  "agregados": [
+    {
+      "id": "receita_corrente_prevista_cap",
+      "rotulo": "Receita corrente prevista (capítulos 01 a 08)",
+      "grupo": "receita_prevista_capitulo",
+      "codigos": [
+        "01",
+        "02",
+        "03",
+        "04",
+        "05",
+        "06",
+        "07",
+        "08"
+      ]
+    },
+    {
+      "id": "receita_capital_prevista_cap",
+      "rotulo": "Receita de capital prevista (capítulos 09 a 13)",
+      "grupo": "receita_prevista_capitulo",
+      "codigos": [
+        "09",
+        "10",
+        "11",
+        "12",
+        "13"
+      ]
+    },
+    {
+      "id": "transferencias_previstas",
+      "rotulo": "Transferências previstas (capítulos 06 e 10)",
+      "grupo": "receita_prevista_capitulo",
+      "codigos": [
+        "06",
+        "10"
+      ]
+    },
+    {
+      "id": "receitas_proprias_previstas",
+      "rotulo": "Receitas próprias previstas (capítulos 01, 02, 04, 05, 07, 08 e 09)",
+      "grupo": "receita_prevista_capitulo",
+      "codigos": [
+        "01",
+        "02",
+        "04",
+        "05",
+        "07",
+        "08",
+        "09"
+      ]
+    },
+    {
+      "id": "despesa_corrente_prevista_cap",
+      "rotulo": "Despesa corrente prevista (agrupamentos 01 a 06)",
+      "grupo": "despesa_prevista_capitulo",
+      "codigos": [
+        "01",
+        "02",
+        "03",
+        "04",
+        "05",
+        "06"
+      ]
+    },
+    {
+      "id": "despesa_capital_prevista_cap",
+      "rotulo": "Despesa de capital prevista (agrupamentos 07 a 11)",
+      "grupo": "despesa_prevista_capitulo",
+      "codigos": [
+        "07",
+        "08",
+        "09",
+        "10",
+        "11"
+      ]
+    },
+    {
+      "id": "despesa_pessoal_prevista",
+      "rotulo": "Despesas com pessoal previstas (agrupamento 01)",
+      "grupo": "despesa_prevista_capitulo",
+      "codigos": [
+        "01"
+      ]
+    }
   ]
 }

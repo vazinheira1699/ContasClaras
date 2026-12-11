@@ -1040,3 +1040,15 @@ Com o «RF 2024 31032024» (Samora Correia, março de 2024) a conta do saldo nã
 - Segunda leitura do mesmo relatório (já com as regras novas): o qwen3:14b voltou a tirar o saldo da rubrica 16 (0,00), apesar da ficha; e a receita corrente passou na designação porque a frase dizia «receitas correntes» antes de «Transferências correntes … 334 904,34». Correções:
   - A designação conta só nas últimas 8 palavras antes do número.
   - Reconciliação (documento_ia.reconciliar): numa conta das regras que não coincide, para cada valor com designação calcula-se o número que a faria coincidir e procura-se no documento numa linha com essa designação; havendo várias hipóteses, prefere-se a da página com mais valores da mesma conta e a que substitui um zero; empate, não se corrige. O valor trocado fica com aviso e alerta «Valores corrigidos pela aplicação». Com a resposta real do modelo, o saldo passou a 639 959,10 (Saldo Ano Anterior (1), página 5), as 3 contas coincidem e a receita e a despesa correntes erradas deixaram de ser usadas.
+
+## Análise mais útil para público e autarquias — 11 de dezembro de 2026
+
+Pedido: a aplicação faz o pretendido, mas a análise era superficial (repetia os números) e extraía poucos valores. O utilizador escolheu as quatro melhorias (indicadores calculados, mais valores, comparação com relatórios anteriores, modelo a pensar) e pediu informação relevante para o público e para as autarquias.
+
+- leituras.py: códigos do classificador económico (DL 26/2002) nas linhas, somas por tipo (agregados), tempo decorrido do ano, leitura dos indicadores por faixas.
+- Ficha da execução orçamental: listas com duas colunas (previsto/cobrado, dotações/pago); secção complementar (demonstração do desempenho orçamental com a coluna n-1, total da execução da despesa NCP 26 com compromissos e obrigações por pagar, total de disponibilidades de tesouraria), escolhida por frases (`@ultima` para o total de um quadro com várias páginas); 15 indicadores com explicação e leitura (execução face ao tempo decorrido, saldo do período, transferências, receitas próprias, receita − despesa corrente, investimento, pessoal, variação homóloga, dotações comprometidas). Ficha do orçamento inicial: somas por tipo e indicadores de estrutura.
+- Quadros enviados à IA sem colunas vazias ou só com zeros.
+- historico.py: leituras confirmadas guardadas ao gerar a apresentação (backend/historico, fora do Git) e comparadas com o relatório anterior e o homólogo.
+- Análise: para cidadãos e eleitos locais, até 6 pontos, com as leituras e o significado dos termos; modo de raciocínio do qwen3 (CONTASCLARAS_OLLAMA_PENSAR, por omissão ligado; se falhar, repete sem).
+- Apresentação: «Leitura em números», tabela de indicadores com leitura, «Receita e despesa por tipo», quadros por capítulo com previsto/executado e execução, «Evolução».
+- avaliar_modelo_local.py: conta os valores complementares e escreve uma análise por entidade e tipo (guardada no detalhe).

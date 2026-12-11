@@ -36,7 +36,7 @@ def _lotes(itens, altura_max=4.1, largura_chars=46):
     return lotes
 
 
-def construir(a, texto=None, animacoes=True, tema=None):
+def construir(a, texto=None, animacoes=True, tema=None, comparacoes=None):
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(LARGURA), Inches(ALTURA)
     ident = a['identificacao']
@@ -115,26 +115,79 @@ def construir(a, texto=None, animacoes=True, tema=None):
                ['Valor', 'Montante', 'Fonte'], [7.2, 3.3, 1.5], .75, 1.5, [h for _, h in lote])
 
     indicadores = a['indicadores']
-    for n in range(0, len(indicadores), 3):
-        grupo = indicadores[n:n + 3]
-        sl = base('Indicadores calculados', todas,
-                  '\n'.join(f'{i["rotulo"]} = {i["formula"]} = {i["valor"]}{unidade_texto(i["unidade"])}' for i in grupo)
-                  + '\nCalculados pela aplicação a partir dos valores confirmados.')
-        largura = 12.1 / len(grupo)
-        for k, i in enumerate(grupo):
+    com_leitura = [i for i in indicadores if i.get('leitura')][:3]
+    if com_leitura:
+        sl = base('Leitura em números', todas,
+                  '\n'.join(f'{i["rotulo"]} = {i["formula"]} = {i["valor"]}{unidade_texto(i["unidade"])}: {i["leitura"]}. {i.get("explicacao", "")}'
+                            for i in com_leitura) + '\nCalculados pela aplicação a partir dos valores confirmados.')
+        largura = 12.1 / len(com_leitura)
+        for k, i in enumerate(com_leitura):
             x = .65 + k * largura
-            painel(sl, x + .1, 1.7, largura - .2, 2.9)
-            caixa(sl, i['rotulo'], x + .35, 1.95, largura - .7, 1.1, 17)
-            caixa(sl, i['valor'] + unidade_texto(i['unidade']), x + .35, 3.25, largura - .7, .9, 30)
-        caixa(sl, 'Calculados pela aplicação a partir dos valores confirmados.', .95, 5.1, 11.5, .5, 16)
+            painel(sl, x + .1, 1.55, largura - .2, 4.35)
+            caixa(sl, i['rotulo'], x + .35, 1.8, largura - .7, 1.0, 16)
+            caixa(sl, i['valor'] + unidade_texto(i['unidade']).replace(' pontos percentuais', ' p.p.'), x + .35, 2.85, largura - .7, .8, 28)
+            caixa(sl, i['leitura'][:1].upper() + i['leitura'][1:] + '.', x + .35, 3.8, largura - .7, 1.9, 15)
+    for n in range(0, len(indicadores), 7):
+        parte = indicadores[n:n + 7]
+        sufixo = f' ({n // 7 + 1}/{ceil(len(indicadores) / 7)})' if len(indicadores) > 7 else ''
+        sl = base('Indicadores calculados' + sufixo, todas,
+                  '\n'.join(f'{i["rotulo"]} = {i["formula"]} = {i["valor"]}{unidade_texto(i["unidade"])}. {i.get("explicacao", "")}' for i in parte)
+                  + '\nCalculados pela aplicação a partir dos valores confirmados.')
+        tabela(sl, [[i['rotulo'], i['valor'] + unidade_texto(i['unidade']).replace(' pontos percentuais', ' p.p.'), i.get('leitura') or '—'] for i in parte],
+               ['Indicador', 'Valor', 'Leitura'], [5.2, 2.0, 4.8], .75, 1.5, [max(.42, ceil(max(len(i['rotulo']) / 42, len(i.get('leitura') or '') / 40)) * .26 + .12) for i in parte])
+
+    agregados = a.get('agregados') or []
+    if agregados:
+        sl = base('Receita e despesa por tipo', todas,
+                  '\n'.join(f'{x["rotulo"]}: {x["valor"]}{unidade_texto(x["unidade"])} (soma das linhas com os códigos {", ".join(x["codigos"])})' for x in agregados)
+                  + '\nSomas calculadas pela aplicação, pelos códigos do classificador económico (Decreto-Lei n.º 26/2002).')
+        tabela(sl, [[x['rotulo'], x['valor'] + unidade_texto(x['unidade'])] for x in agregados[:10]], ['Tipo', 'Montante'], [8.6, 3.4], .75, 1.5,
+               [.42] * len(agregados[:10]))
 
     grupos = {}
     for v in valores:
         if v['grupo']:
             grupos.setdefault(v['grupo'], []).append(v)
     nomes = {g['id']: g['rotulo'] for g in a.get('grupos_regra', [])}
+    em_listas = set()
+    for lista in a.get('listas_regra', []):
+        cols = [c for c in lista['colunas'] if c['id'] in grupos]
+        if len(cols) < 2:
+            continue
+        em_listas.update(c['id'] for c in cols)
+        linhas = {}
+        for c in cols:
+            for v in grupos[c['id']]:
+                chave = v['id'][len(c['id']) + 1:]
+                linhas.setdefault(chave, {'rotulo': v['rotulo'], 'paginas': set()})[c['id']] = v
+                linhas[chave]['paginas'].add(v['fonte']['pagina'])
+        ordem = [linhas[k] for k in sorted(linhas)]
+        lotes = _lotes(ordem, 4.7, 40)
+        for n, lote in enumerate(lotes, 1):
+            parte = [x for x, _ in lote]
+            sufixo = f' ({n}/{len(lotes)})' if len(lotes) > 1 else ''
+            paginas = sorted({p for x in parte for p in x['paginas']})
+            sl = base(lista['rotulo'] + sufixo, paginas, notas_valores([v for x in parte for c in cols if (v := x.get(c['id']))]))
+            def taxa(x):
+                a0, a1 = x.get(cols[0]['id']), x.get(cols[1]['id'])
+                if not a0 or not a1 or not decimal(a0['valor']):
+                    return '—'
+                return f'{decimal(a1["valor"]) / decimal(a0["valor"]) * 100:.2f}%'.replace('.', ',')
+            tabela(sl, [[x['rotulo'], *[(x[c['id']]['valor'] if c['id'] in x else '—') for c in cols], taxa(x)] for x in parte],
+                   ['Linha', *[c['rotulo'] for c in cols], 'Execução'], [3.5, 1.6, 1.6, 1.05], .75, 1.5, [h for _, h in lote])
+            dados = CategoryChartData()
+            dados.categories = [x['rotulo'][:24] for x in parte]
+            for c in cols:
+                dados.add_series(c['rotulo'], [float(decimal(x[c['id']]['valor'])) if c['id'] in x else 0.0 for x in parte])
+            chart = sl.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(8.6), Inches(1.5), Inches(4.15), Inches(4.8), dados).chart
+            chart.has_legend = True
+            chart.legend.include_in_layout = False
+            chart.legend.font.size = Pt(9)
+            chart.value_axis.tick_labels.font.size = Pt(8)
+            chart.category_axis.tick_labels.font.size = Pt(8)
+
     for g, vs in grupos.items():
-        if len(vs) < 2:
+        if len(vs) < 2 or g in em_listas:
             continue
         total = sum((decimal(v['valor']) for v in vs), decimal('0'))
         comparaveis = len({v['unidade'] for v in vs}) == 1 and vs[0]['unidade'] in ('EUR', '')
@@ -170,6 +223,16 @@ def construir(a, texto=None, animacoes=True, tema=None):
         caixa_pontos.name = 'cc-pontos-analise'
         for p in caixa_pontos.text_frame.paragraphs:
             p.space_after = Pt(round(tamanho * (.6 if tamanho >= 18 else .45)))
+
+    for comp in (comparacoes or [])[:2]:
+        itens = comp['itens'][:9]
+        sl = base(f'Evolução: {comp["comparacao"]} ({comp["data"]})', todas,
+                  f'Comparação com a leitura confirmada de {comp["documento"]} ({comp["periodo"]}), guardada no histórico local da aplicação.\n'
+                  + '\n'.join(f'{x["valor"]}: {x["antes"]} → {x["agora"]}' for x in comp['itens']))
+        tabela(sl, [[x['valor'], x['antes'] + unidade_texto(x['unidade']).replace(' pontos percentuais', ' p.p.'),
+                     x['agora'] + unidade_texto(x['unidade']).replace(' pontos percentuais', ' p.p.'),
+                     x.get('variacao') or (x.get('diferenca', '—').replace(' pontos percentuais', ' p.p.'))] for x in itens],
+               ['Valor', comp['data'], 'Agora', 'Variação'], [5.4, 2.2, 2.2, 2.2], .75, 1.5, [max(.4, ceil(len(x['valor']) / 46) * .26 + .12) for x in itens])
 
     contas = [v for v in a['verificacoes'] if v['estado'] in ('coincide', 'difere')]
     if contas:

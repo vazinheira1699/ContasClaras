@@ -35,7 +35,9 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.cache = tempfile.TemporaryDirectory()
         self.addCleanup(self.cache.cleanup)
-        e = patch.dict(os.environ, {'CONTASCLARAS_CACHE_IA_LOCAL': self.cache.name})
+        self.historico = tempfile.TemporaryDirectory()
+        self.addCleanup(self.historico.cleanup)
+        e = patch.dict(os.environ, {'CONTASCLARAS_CACHE_IA_LOCAL': self.cache.name, 'CONTASCLARAS_HISTORICO': self.historico.name})
         e.start(); self.addCleanup(e.stop)
         self.sim = ia_local_simulada.OllamaSimulado()
         p = patch.object(ia_local, '_enviar', self.sim)
@@ -84,18 +86,24 @@ class TestFormulasERegras(unittest.TestCase):
 class TestDocumentosPdf(Base):
     def test_execucao_identificada_extraida_e_conferida(self):
         eventos = self.ler(EXECUCAO)
-        self.assertEqual([e['fase'] for e in eventos if e['tipo'] == 'progresso'][-3:], ['identificacao', 'extracao', 'conferencia'])
+        self.assertEqual([e['fase'] for e in eventos if e['tipo'] == 'progresso'][-4:], ['identificacao', 'extracao', 'extracao', 'conferencia'])
         a = eventos[-1]['analise']
         self.assertEqual(a['identificacao']['regra_id'], 'execucao_orcamental')
         self.assertTrue(a['preparado'], a['pendencias'])
-        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 3)
-        self.assertEqual({i['id'] for i in a['indicadores']}, {'taxa_execucao_receita', 'taxa_execucao_despesa'})
+        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 5)
+        indicadores = {i['id']: i for i in a['indicadores']}
+        self.assertLessEqual({'tempo_decorrido', 'taxa_execucao_receita', 'ritmo_receita', 'saldo_periodo', 'peso_transferencias',
+                              'saldo_corrente', 'execucao_investimento'}, set(indicadores))
+        self.assertEqual(indicadores['tempo_decorrido']['valor'], '81,37')  # 24 de outubro de 2025
+        self.assertIn(indicadores['ritmo_receita']['leitura'], ('abaixo do ritmo do ano', 'em linha com o tempo decorrido do ano', 'acima do ritmo do ano'))
+        tipos = {x['id']: x['valor'] for x in a['agregados']}
+        self.assertEqual(tipos['transferencias_cobradas'], '158 667,34')  # capítulos 06 (152 517,34) e 10 (6 150,00)
         self.assertTrue(all(v['estado'] == 'conferido' for v in a['valores']))
-        self.assertEqual(a['uso_ia']['novas'], 2)
+        self.assertEqual(a['uso_ia']['novas'], 3)  # identificação, extração principal e complementar
         de_novo = self.ler(EXECUCAO)[-1]['analise']
         self.assertEqual(de_novo['uso_ia']['novas'], 0)  # mesmas respostas, vindas da cache
         self.assertEqual(de_novo['assinatura'], a['assinatura'])
-        self.assertEqual(len(self.sim.pedidos), 2)
+        self.assertEqual(len(self.sim.pedidos), 3)
 
     def test_orcamento_com_equilibrio_e_variacao(self):
         a = self.ler(ORCAMENTO)[-1]['analise']
@@ -140,8 +148,10 @@ class TestDocumentosPdf(Base):
         self.assertEqual(r.status_code, 200, r.text[:300])
         titulos = [next((s.text_frame.text for s in sl.shapes if s.has_text_frame and s.text_frame.text.strip()), '') for sl in Presentation(BytesIO(r.content)).slides]
         self.assertEqual(titulos[0], 'Informação da situação financeira')
-        for esperado in ('Valores principais', 'Indicadores calculados', 'Síntese dos valores', 'Contas conferidas', 'Fontes, regras e limites'):
-            self.assertIn(esperado, titulos)
+        for esperado in ('Valores principais', 'Leitura em números', 'Indicadores calculados', 'Receita e despesa por tipo', 'Receita por capítulo',
+                         'Despesa por agrupamento', 'Síntese dos valores', 'Contas conferidas', 'Fontes, regras e limites'):
+            self.assertTrue(any(x.startswith(esperado) for x in titulos), (esperado, titulos))
+        self.assertEqual(len(list(Path(self.historico.name).rglob('*.json'))), 1)  # leitura guardada no histórico
         exportar['assinatura'] = '0' * 64
         self.assertEqual(self.c.post('/documento-ia/apresentacao', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(exportar)}).status_code, 409)
 
@@ -171,22 +181,24 @@ class TestDocumentosPdf(Base):
 
     def test_pedidos_com_limite_de_resposta_e_campos_fixos(self):
         self.ler(EXECUCAO)
-        identificacao, extracao = self.sim.pedidos
+        identificacao, extracao, complementar = self.sim.pedidos
         self.assertEqual(identificacao['options']['num_predict'], 1024)
+        self.assertIn('Total de disponibilidades', complementar['messages'][0]['content'])
         self.assertEqual(extracao['options']['num_predict'], 3072)
         esquema = extracao['format']
         self.assertEqual(set(esquema['properties']), {'valores', 'listas', 'verificacoes', 'observacoes'})
         campos = esquema['$defs'][esquema['properties']['valores']['$ref'].split('/')[-1]]['properties']
-        self.assertEqual(list(campos), [v.id for v in regras_base.regra('execucao_orcamental').valores])
+        self.assertEqual(list(campos), [v.id for v in regras_base.regra('execucao_orcamental').valores if v.secao == 'principal'])
+        linha = esquema['$defs'][esquema['$defs'][esquema['properties']['listas']['$ref'].split('/')[-1]]['properties']['receita_capitulo']['items']['$ref'].split('/')[-1]]
+        self.assertLessEqual({'receita_prevista_capitulo', 'receita_cobrada_capitulo'}, set(linha['properties']))
 
 
 class TestContexto(Base):
     def test_pedidos_cabem_num_contexto_menor(self):
         with patch.dict(os.environ, {'CONTASCLARAS_OLLAMA_CONTEXTO': '12288'}):
             a = self.ler(EXECUCAO)[-1]['analise']
-        identificacao, extracao = self.sim.pedidos
-        self.assertEqual(identificacao['options']['num_ctx'], 12288)
-        for pedido in (identificacao, extracao):
+        self.assertEqual(self.sim.pedidos[0]['options']['num_ctx'], 12288)
+        for pedido in self.sim.pedidos:
             caracteres = sum(len(m['content']) for m in pedido['messages'])
             # pedido + resposta dentro do contexto, com 1,8 caracteres por token (quadros: cerca de 1,4 só no texto do documento)
             self.assertLess(caracteres / 1.8, 12288 - pedido['options']['num_predict'])
@@ -202,10 +214,9 @@ class TestContexto(Base):
             return resposta
         with patch.object(ia_local, '_enviar', corta_a_primeira):
             eventos = self.ler(EXECUCAO)
-        self.assertIn('com menos páginas', ' '.join(e.get('mensagem', '') for e in eventos if e['tipo'] == 'progresso'))
-        self.assertEqual(sum(p['messages'][0]['content'].startswith('Extraia') for p in simulado.pedidos), 2)
+        self.assertEqual(sum(p['messages'][0]['content'].startswith('Extraia') for p in simulado.pedidos), 3)  # 2 da principal e 1 complementar
         self.assertTrue(eventos[-1]['analise']['preparado'])
-        self.assertEqual(len(os.listdir(self.cache.name)), 2)  # a resposta cortada não ficou em cache
+        self.assertEqual(len(os.listdir(self.cache.name)), 3)  # a resposta cortada não ficou em cache
 
 
 class TestReconciliacao(Base):
@@ -222,9 +233,32 @@ class TestReconciliacao(Base):
         saldo = next(v for v in a['valores'] if v['id'] == 'saldo_anterior')
         self.assertEqual((saldo['valor'], saldo['fonte']['pagina']), ('639 959,10', 5))
         self.assertIn('Corrigido pela aplicação: a IA indicou 0,00', saldo['aviso'])
-        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 3)
+        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 5)
         self.assertIn('valores_corrigidos', [x['codigo'] for x in a['alertas']])
         self.assertTrue(a['preparado'], a['pendencias'])
+
+
+class TestHistorico(Base):
+    def test_comparacao_com_relatorio_anterior_da_mesma_entidade(self):
+        primeiro, segundo = 'RF 2024 31032024.pdf', 'RF 2024 30062024.pdf'  # Samora Correia, março e junho de 2024
+        if not ((PASTA / primeiro).exists() and (PASTA / segundo).exists()):
+            self.skipTest('Documentos de teste indisponíveis')
+        def exportar(nome):
+            a = self.ler(nome)[-1]['analise']
+            rev = self.revisao(a, assinatura=a['assinatura'], confirmado=True)
+            t = self.c.post('/documento-ia/analise', files=self.ficheiro(nome), data={'revisao': json.dumps(rev)}).json()
+            rev['analise'] = {'titulo': t['titulo'], 'pontos': t['pontos'], 'numeros_confirmados': True}
+            r = self.c.post('/documento-ia/apresentacao', files=self.ficheiro(nome), data={'revisao': json.dumps(rev)})
+            self.assertEqual(r.status_code, 200, r.text[:300])
+            return t, Presentation(BytesIO(r.content))
+        exportar(primeiro)
+        t, prs = exportar(segundo)
+        self.assertEqual(t['comparacoes'][0]['comparacao'], 'relatório anterior')
+        self.assertEqual(t['comparacoes'][0]['data'], '31/03/2024')
+        receita = next(x for x in t['comparacoes'][0]['itens'] if x['valor'].startswith('Receita cobrada'))
+        self.assertEqual(receita['antes'], '362 369,14')
+        titulos = [next((s.text_frame.text for s in sl.shapes if s.has_text_frame and s.text_frame.text.strip()), '') for sl in prs.slides]
+        self.assertIn('Evolução: relatório anterior (31/03/2024)', titulos)
 
 
 class TestModeloPequeno(Base):
@@ -238,7 +272,7 @@ class TestModeloPequeno(Base):
         self.sim.imperfeito = True
         a = self.ler(EXECUCAO)[-1]['analise']
         self.assertTrue(a['preparado'], a['pendencias'])
-        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 3)
+        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 5)
         paginas = {p['pagina']: normalizar(p['texto']) for p in documento_pdf(ler_documento((PASTA / EXECUCAO).read_bytes(), EXECUCAO))['paginas']}
         for v in a['valores']:
             self.assertIn(v['fonte']['excerto'], paginas[v['fonte']['pagina']])  # o excerto é sempre texto do documento

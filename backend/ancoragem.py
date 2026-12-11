@@ -88,7 +88,7 @@ def _ocorrencias_pdf(texto):
         b = norm.find('\n', fim)
         b = len(norm) if b < 0 else b
         atras = 0
-        while a > 0 and atras < 3 and not LETRAS.search(norm[a:ini]):
+        while a > 0 and atras < 12 and not LETRAS.search(norm[a:ini]):  # quadros largos: uma célula por linha
             a = norm.rfind('\n', 0, a - 1) + 1  # linha só com números: juntar a designação das linhas anteriores
             atras += 1
         a2, b2 = max(a, ini - 200), min(b, fim + 90)

@@ -29,13 +29,40 @@ class ValorRegra(BaseModel):
     descricao: str = ''
     obrigatorio: bool = False
     unidade: str = 'EUR'
+    secao: str = 'principal'  # pedido à IA em que o valor é extraído (ver Regra.secoes)
     designacao: list[str] = []  # palavras que têm de constar da linha do valor no documento
 
 
+class ColunaGrupo(BaseModel):
+    id: str = Field(pattern=r'^[a-z][a-z0-9_]{1,60}$')  # id da lista de valores dessa coluna (usado nas fórmulas)
+    rotulo: str
+
+
 class GrupoRegra(BaseModel):
+    """Lista de linhas de um quadro. Com colunas, cada linha traz um valor por coluna
+    (por exemplo, previsto e cobrado) e cada coluna é uma lista própria nas fórmulas."""
     id: str = Field(pattern=r'^[a-z][a-z0-9_]{1,60}$')
     rotulo: str
     descricao: str = ''
+    unidade: str = 'EUR'
+    secao: str = 'principal'
+    colunas: list[ColunaGrupo] = []
+    classificacao: str = ''  # 'receita' ou 'despesa': códigos do classificador económico nas linhas
+
+
+class Secao(BaseModel):
+    """Pedido à IA para valores que estão noutras páginas (por exemplo, tesouraria)."""
+    id: str = Field(pattern=r'^[a-z][a-z0-9_]{1,60}$')
+    rotulo: str
+    procurar: list[str] = []  # palavras que identificam as páginas a enviar
+
+
+class Agregado(BaseModel):
+    """Soma de linhas de uma lista pelos códigos do classificador (por exemplo, receita corrente = 01 a 08)."""
+    id: str = Field(pattern=r'^[a-z][a-z0-9_]{1,60}$')
+    rotulo: str
+    grupo: str
+    codigos: list[str]
     unidade: str = 'EUR'
 
 
@@ -44,11 +71,18 @@ class Formula(BaseModel):
     formula: str
 
 
+class Faixa(BaseModel):
+    ate: float | None = None  # limite superior (inclusive); a última faixa não tem limite
+    texto: str
+
+
 class Indicador(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_]{1,60}$')
     rotulo: str
     formula: str
     unidade: str = ''
+    explicacao: str = ''  # o que o indicador mede, em linguagem simples
+    faixas: list[Faixa] = []  # leitura do valor (a primeira faixa cujo limite não é ultrapassado)
 
 
 class Regra(BaseModel):
@@ -60,6 +94,8 @@ class Regra(BaseModel):
     enquadramento: list[Disposicao] = []
     valores: list[ValorRegra] = []
     grupos: list[GrupoRegra] = []
+    secoes: list[Secao] = []
+    agregados: list[Agregado] = []
     verificacoes: list[Formula] = []
     indicadores: list[Indicador] = []
     analise: list[str] = []
@@ -95,19 +131,28 @@ def catalogo_para_ia():
                      for r in todas().values())
 
 
-def texto_para_ia(r, data):
-    """Regras do tipo escolhido, só com as disposições em vigor na data de submissão."""
+def colunas(g):
+    """Colunas de uma lista: as indicadas ou, sem elas, a própria lista."""
+    return g.colunas or [ColunaGrupo(id=g.id, rotulo=g.rotulo)]
+
+
+def texto_para_ia(r, data, secao='principal'):
+    """Regras do tipo escolhido, só com as disposições em vigor na data de submissão e os valores da secção."""
     partes = [f'TIPO: {r.nome} (regras revistas em {r.revisto_em.strftime("%d/%m/%Y")}).',
               f'DATA DE SUBMISSÃO: {data.strftime("%d/%m/%Y")}. Considere apenas as disposições abaixo, em vigor nesta data.']
     vigor = em_vigor(r, data)
     if vigor:
         partes.append('ENQUADRAMENTO EM VIGOR:\n' + '\n'.join(f'- {d.diploma}, {d.disposicao}: {d.resumo}' for d in vigor))
-    if r.valores:
+    valores = [v for v in r.valores if v.secao == secao]
+    grupos = [g for g in r.grupos if g.secao == secao]
+    if valores:
         partes.append('VALORES A EXTRAIR (campo valores, um campo por id):\n' + '\n'.join(
-            f'- {v.id}: {v.rotulo}{" — " + v.descricao if v.descricao else ""}{" (obrigatório)" if v.obrigatorio else " (se existir)"}' for v in r.valores))
-    if r.grupos:
-        partes.append('LISTAS (campo listas, um campo por id; uma entrada por linha do quadro):\n'
-                      + '\n'.join(f'- {g.id}: {g.rotulo} — {g.descricao}' for g in r.grupos))
+            f'- {v.id}: {v.rotulo}{" — " + v.descricao if v.descricao else ""}{" (obrigatório)" if v.obrigatorio else " (se existir)"}' for v in valores))
+    if grupos:
+        partes.append('LISTAS (campo listas, um campo por id; uma entrada por linha do quadro):\n' + '\n'.join(
+            f'- {g.id}: {g.rotulo} — {g.descricao}' + (' Em cada linha, um valor por coluna: '
+                                                     + ', '.join(f'{c.id} ({c.rotulo})' for c in g.colunas) + '.' if g.colunas else '')
+            for g in grupos))
     if r.cuidados:
         partes.append('CUIDADOS:\n' + '\n'.join(f'- {c}' for c in r.cuidados))
     return '\n\n'.join(partes)

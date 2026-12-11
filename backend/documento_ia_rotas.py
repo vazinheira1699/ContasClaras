@@ -82,7 +82,13 @@ def criar_rotas_documento_ia(app):
         else:
             tema = criar_tema(ler_estilo(r.estilo))
         from apresentacao_ia import construir
-        pptx = await run_in_threadpool(construir, a, texto, r.animacoes, tema)
+        import historico
+        comparacoes = historico.comparar(a)
+        pptx = await run_in_threadpool(construir, a, texto, r.animacoes, tema, comparacoes)
+        try:
+            historico.guardar(a)  # leitura confirmada: fica para comparar com os relatórios seguintes
+        except OSError:
+            pass
         entidade = ''.join(c for c in (a['identificacao']['entidade'] or 'documento') if c.isalnum() or c in ' -')[:40].strip().replace(' ', '-')
         return Response(pptx, media_type='application/vnd.openxmlformats-officedocument.presentationml.presentation',
                         headers={'Cache-Control': 'no-store',

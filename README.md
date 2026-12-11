@@ -117,6 +117,19 @@ Por omissão, cada PDF ou Excel carregado é enviado à IA local (Ollama):
 6. a IA escreve uma breve análise só com os valores confirmados (cada número é
    comparado com esses valores) e é gerada a apresentação.
 
+A aplicação também calcula, sem a IA: o tempo decorrido do ano e a execução da receita,
+da despesa e do investimento face a esse tempo; as somas por tipo pelos códigos do
+classificador económico (receita e despesa correntes e de capital, transferências,
+receitas próprias, pessoal); o saldo do período sem o saldo anterior; a comparação com o
+mesmo período do ano anterior (coluna n-1 da demonstração do desempenho orçamental).
+Cada indicador tem uma leitura simples, definida na ficha de regras, que a IA usa na
+análise. A análise é escrita para cidadãos e eleitos locais e, por omissão, com o modo de
+raciocínio do modelo (`CONTASCLARAS_OLLAMA_PENSAR=0` desliga; fica mais rápida).
+
+Ao gerar uma apresentação, os valores confirmados ficam guardados em `backend/historico`
+(só neste computador, fora do Git). Num relatório seguinte da mesma entidade, a análise e
+a apresentação comparam-no com o relatório anterior e com o do mesmo período do ano anterior.
+
 A resposta da IA tem um campo fixo por valor e por lista da ficha do tipo, e um
 limite de tamanho, para que um modelo pequeno não invente identificadores nem
 escreva até encher o contexto.

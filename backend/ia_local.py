@@ -81,6 +81,11 @@ def contexto():
         return 16384
 
 
+def pensar():
+    """Modo de raciocínio do modelo na análise escrita (CONTASCLARAS_OLLAMA_PENSAR=0 desliga)."""
+    return (_obter('CONTASCLARAS_OLLAMA_PENSAR') or '1').strip().lower() not in ('0', 'nao', 'não', 'false', 'off')
+
+
 def pasta_cache():
     return Path(_obter('CONTASCLARAS_CACHE_IA_LOCAL') or PASTA / '.cache-ia-local')
 
@@ -102,7 +107,7 @@ def _enviar(pedido):
         return r.json()
 
 
-def pedir_json(operacao, versao, pedido, modelo_saida):
+def pedir_json(operacao, versao, pedido, modelo_saida, pensar=False):
     """Envia um pedido ao Ollama e devolve (objeto validado, uso).
 
     O modelo e o esquema de resposta são sempre os configurados; a resposta fica
@@ -110,7 +115,7 @@ def pedir_json(operacao, versao, pedido, modelo_saida):
     Falhas de ligação, tempo ou formato dão HTTPException com texto para a pessoa.
     """
     m = modelo()
-    pedido = {**pedido, 'model': m, 'stream': False, 'think': False, 'format': modelo_saida.model_json_schema()}
+    pedido = {**pedido, 'model': m, 'stream': False, 'think': bool(pensar), 'format': modelo_saida.model_json_schema()}
     chave = hashlib.sha256(json.dumps([operacao, versao, pedido], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     ficheiro = pasta_cache() / f'{chave}.json'
     with _trava_de(chave):
@@ -141,7 +146,7 @@ def pedir_json(operacao, versao, pedido, modelo_saida):
         opcoes = pedido.get('options', {})
         uso = {'modelo': m, 'tokens_entrada': corpo.get('prompt_eval_count'), 'tokens_saida': corpo.get('eval_count'),
                'segundos': round((corpo.get('total_duration') or 0) / 1e9, 1),
-               'contexto': opcoes.get('num_ctx'), 'limite_saida': opcoes.get('num_predict')}
+               'contexto': opcoes.get('num_ctx'), 'limite_saida': opcoes.get('num_predict'), 'pensou': bool(pensar)}
         # Sem avisar, o Ollama (medido no 0.40.21) guarda só cerca de metade do contexto quando o pedido não
         # cabe (8194 tokens com num_ctx 16384: perde-se o início, onde estão as instruções), e descarta parte
         # do pedido durante a resposta quando pedido + resposta excedem o contexto. Em ambos os casos a

@@ -33,6 +33,7 @@ from fastapi import HTTPException
 
 import documento_ia as d
 import ia_local
+import regras_base
 import ia_local_simulada
 from leitura_pdf import ler_documento
 
@@ -96,10 +97,12 @@ def comparar(a, ref):
     lista = Counter((v['grupo'], v['valor']) for v in a['valores'] if v['grupo'] and v['estado'] == 'conferido')
     certos_l = sum((lista & lista_ref).values())
     contas = [v for v in a['verificacoes'] if v['origem'] == 'regra']
+    complementares = [v.id for v in regras_base.regra(a['identificacao']['regra_id']).valores if v.secao != 'principal']
     return {'tipo_certo': a['identificacao']['regra_id'] == ref['identificacao']['regra_id'],
             'principais': (certos_p, len(principais)), 'listas': (certos_l, sum(lista_ref.values())),
             'recusados': sum(v['estado'] != 'conferido' for v in a['valores']),
-            'contas': (sum(v['estado'] == 'coincide' for v in contas), len(ref['verificacoes']))}
+            'contas': (sum(v['estado'] == 'coincide' for v in contas), len(ref['verificacoes'])),
+            'complementares': (sum(v['id'] in complementares and v['estado'] == 'conferido' for v in a['valores']), len(complementares))}
 
 
 chamadas = []
@@ -109,10 +112,10 @@ def registar_chamadas():
     """Guarda cada pedido ao Ollama (operação, tokens, tempo e resposta) para o detalhe da avaliação."""
     original = ia_local.pedir_json
 
-    def pedir_json(operacao, versao, pedido, modelo_saida):
+    def pedir_json(operacao, versao, pedido, modelo_saida, pensar=False):
         inicio = time.monotonic()
         try:
-            objeto, uso = original(operacao, versao, pedido, modelo_saida)
+            objeto, uso = original(operacao, versao, pedido, modelo_saida, pensar)
         except HTTPException as e:
             chamadas.append({'operacao': operacao, 'erro': e.detail, 'segundos': round(time.monotonic() - inicio, 1),
                              'caracteres_pedido': sum(len(m['content']) for m in pedido['messages'])})
@@ -175,6 +178,7 @@ def main():
         shutil.rmtree(pasta, ignore_errors=True)  # cache e detalhe novos: cada execução mede o tempo real
         os.environ['CONTASCLARAS_CACHE_IA_LOCAL'] = str(pasta / 'cache')
         t = {'tipos': 0, 'p': [0, 0], 'l': [0, 0], 'c': [0, 0], 'recusados': 0, 'falhas': 0, 'segundos': 0.0, 'placa': None}
+        analisadas = set()
         for nome, entidade, ref in docs:
             chamadas.clear()
             inicio = time.monotonic()
@@ -198,11 +202,25 @@ def main():
             detalhe.update(identificacao=a['identificacao'], paginas_lidas=a['paginas_lidas'], valores=a['valores'],
                            verificacoes=a['verificacoes'], alertas=a['alertas'],
                            ideal=[{k: v[k] for k in ('id', 'valor', 'grupo')} | {'pagina': v['fonte']['pagina']} for v in ref['valores']])
-            guardar(pasta, nome, detalhe)
             escrever(f'  {nome}: tipo {"certo" if r["tipo_certo"] else "ERRADO (" + a["identificacao"]["regra_id"] + ")"} · '
                      f'principais {r["principais"][0]}/{r["principais"][1]} · listas {r["listas"][0]}/{r["listas"][1]} · '
-                     f'contas {r["contas"][0]}/{r["contas"][1]} · recusados {r["recusados"]} · {segundos:.0f} s')
+                     f'contas {r["contas"][0]}/{r["contas"][1]} · complementares {r["complementares"][0]}/{r["complementares"][1]} · '
+                     f'recusados {r["recusados"]} · {segundos:.0f} s')
             escrever('    ' + resumo_chamadas(chamadas))
+            entidade_doc = a['identificacao']['entidade']
+            if a['preparado'] and (entidade_doc, a['identificacao']['regra_id']) not in analisadas:  # uma análise por entidade e tipo (a parte mais lenta)
+                analisadas.add((entidade_doc, a['identificacao']['regra_id']))
+                inicio_analise = time.monotonic()
+                try:
+                    texto = d.escrever_analise(a, regras_base.regra(a['identificacao']['regra_id']))
+                    detalhe['analise'] = texto
+                    escrever(f'    análise: {len(texto["pontos"])} pontos, {time.monotonic() - inicio_analise:.0f} s'
+                             f'{" (com raciocínio)" if texto["uso"].get("pensou") else ""}'
+                             f'{" · números não conferidos: " + ", ".join(texto["numeros_nao_conferidos"]) if texto["numeros_nao_conferidos"] else ""}')
+                except HTTPException as e:
+                    detalhe['analise_erro'] = e.detail
+                    escrever(f'    análise: falhou · {e.detail}')
+            guardar(pasta, nome, detalhe)
             for v in [v for v in a['valores'] if v['estado'] != 'conferido'][:3]:
                 escrever(f'    recusado: {v["rotulo"]} = {v["valor"]} (p. {v["fonte"]["pagina"]}) · {v["erro"]}')
             for x in a['alertas']:
