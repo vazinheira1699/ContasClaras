@@ -29,6 +29,7 @@ class ValorRegra(BaseModel):
     descricao: str = ''
     obrigatorio: bool = False
     unidade: str = 'EUR'
+    designacao: list[str] = []  # palavras que têm de constar da linha do valor no documento
 
 
 class GrupoRegra(BaseModel):

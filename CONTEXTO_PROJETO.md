@@ -1029,3 +1029,11 @@ qwen3:14b, 100% na placa: 5/5 tipos, 29/29 valores principais, 56/56 capítulos,
 - A regra «contexto − 2 × resposta» deduzida no segundo teste estava errada (coincidiu com metade do contexto). Regra correta: o pedido mais a resposta têm de caber no contexto; se o pedido não couber, o Ollama guarda só metade. ia_local.py marca como cortado o pedido em que pedido + resposta excedem o contexto ou que ficou em metade do contexto.
 - Texto do documento na extração limitado a 10 000 caracteres (cerca de 1,4 caracteres por token nos quadros), o tamanho que acertou tudo; evita a segunda tentativa e baixa o tempo.
 - Alerta de páginas não enviadas reescrito: sugere acrescentar na revisão o valor em falta.
+
+## Primeiro uso na aplicação: saldo anterior errado — 11 de dezembro de 2026
+
+Com o «RF 2024 31032024» (Samora Correia, março de 2024) a conta do saldo não coincidiu: calculado 137 448,96, apresentado 777 408,06. A IA tirou o saldo da gerência anterior da rubrica 16 do quadro da receita, que está a zero, em vez do quadro «Execução Orçamental» (Saldo Ano Anterior (1) = 639 959,10). Também preencheu valores facultativos com linhas erradas: receita corrente cobrada = Transferências correntes (334 904,34) e despesa corrente paga = total da despesa (224 920,18).
+
+- Ficha da execução orçamental: o saldo anterior vem do quadro do resultado; a rubrica 16 só serve se tiver valor.
+- Campo `designacao` nas fichas: palavras que têm de constar da linha do valor no documento (receita/despesa corrente e de capital). Um valor facultativo sem elas não é usado (alerta «Valores não usados»); um obrigatório fica por corrigir.
+- testar-modelo-local.cmd passa a usar os 10 documentos de teste (inclui o de março de 2024).

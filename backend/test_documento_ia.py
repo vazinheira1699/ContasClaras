@@ -258,6 +258,20 @@ class TestAncoragem(unittest.TestCase):
         self.assertEqual(r['pagina'], 3)
         self.assertIn('o valor está na 3', r['aviso'])
 
+    def test_designacao_dos_valores(self):
+        from documento_ia import valores_da_ia
+        L = __import__('ancoragem').Localizador({'formato': 'pdf', 'paginas': [{'pagina': 3, 'titulo': 'Página 3', 'texto':
+            'Transferências correntes, com o montante de 334 904,34 euros\nDespesa total executada 224 920,18 euros\nSaldo Ano Anterior (1)\n639 959,10'}]})
+        itens = [{'id': 'receita_corrente_cobrada', 'rotulo': 'Receita corrente cobrada', 'valor': '334 904,34', 'unidade': 'EUR', 'grupo': '',
+                  'pagina': 3, 'excerto': '', 'designacao': ['receita', 'corrente'], 'obrigatorio': False},
+                 {'id': 'despesa_corrente_paga', 'rotulo': 'Despesa corrente paga', 'valor': '224 920,18', 'unidade': 'EUR', 'grupo': '',
+                  'pagina': 3, 'excerto': '', 'designacao': ['despesa', 'corrente'], 'obrigatorio': True},
+                 {'id': 'saldo_anterior', 'rotulo': 'Saldo da gerência anterior', 'valor': '639 959,10', 'unidade': 'EUR', 'grupo': '',
+                  'pagina': 3, 'excerto': '', 'designacao': ['saldo', 'anterior'], 'obrigatorio': True}]
+        valores, repetidos, sem = valores_da_ia(itens, L)
+        self.assertEqual(sem, ['Receita corrente cobrada'])  # facultativo: não é usado
+        self.assertEqual([(v['id'], v['estado']) for v in valores], [('despesa_corrente_paga', 'por_corrigir'), ('saldo_anterior', 'conferido')])
+
     def test_valores_recusados(self):
         with self.assertRaisesRegex(ValueError, 'não consta'):
             self.L.localizar('999,99', 2)

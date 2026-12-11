@@ -70,26 +70,30 @@
     {
       "id": "receita_corrente_prevista",
       "rotulo": "Receita corrente prevista",
-      "descricao": "Se o documento a apresentar.",
-      "obrigatorio": false
+      "descricao": "Só se o documento tiver uma linha com esta designação. Se não houver, deixe vazio.",
+      "obrigatorio": false,
+      "designacao": ["receita", "corrente"]
     },
     {
       "id": "despesa_corrente_prevista",
       "rotulo": "Despesa corrente prevista",
-      "descricao": "Se o documento a apresentar.",
-      "obrigatorio": false
+      "descricao": "Só se o documento tiver uma linha com esta designação. Se não houver, deixe vazio.",
+      "obrigatorio": false,
+      "designacao": ["despesa", "corrente"]
     },
     {
       "id": "receita_capital_prevista",
       "rotulo": "Receita de capital prevista",
-      "descricao": "Se o documento a apresentar.",
-      "obrigatorio": false
+      "descricao": "Só se o documento tiver uma linha com esta designação. Se não houver, deixe vazio.",
+      "obrigatorio": false,
+      "designacao": ["receita", "capital"]
     },
     {
       "id": "despesa_capital_prevista",
       "rotulo": "Despesa de capital prevista",
-      "descricao": "Se o documento a apresentar.",
-      "obrigatorio": false
+      "descricao": "Só se o documento tiver uma linha com esta designação. Se não houver, deixe vazio.",
+      "obrigatorio": false,
+      "designacao": ["despesa", "capital"]
     },
     {
       "id": "orcamento_anterior_total",

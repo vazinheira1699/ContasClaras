@@ -29,7 +29,7 @@ import ia_local
 import regras_base
 import pymupdf
 
-from ancoragem import LETRAS, LINHA_DE_DADOS, Localizador
+from ancoragem import LETRAS, LINHA_DE_DADOS, Localizador, _palavras
 from execucao import normalizar
 
 VERSAO = 'documento-ia-v3'
@@ -340,7 +340,7 @@ def itens_extraidos(extraido, regra):
         a = getattr(extraido.valores, r.id)
         if a.valor.strip():
             itens.append({'id': r.id, 'rotulo': r.rotulo, 'valor': a.valor, 'unidade': r.unidade, 'grupo': '',
-                          'pagina': a.pagina, 'excerto': a.excerto})
+                          'pagina': a.pagina, 'excerto': a.excerto, 'designacao': r.designacao, 'obrigatorio': r.obrigatorio})
     for g in regra.grupos:
         for n, linha in enumerate(getattr(extraido.listas, g.id), 1):
             if linha.valor.strip():
@@ -448,9 +448,19 @@ def _valor_doc(v, origem, localizador):
     return item
 
 
+def tem_designacao(excerto, palavras):
+    return {w for p in palavras for w in _palavras(p)} <= _palavras(excerto)
+
+
 def valores_da_ia(itens, localizador):
-    """Valores conferidos no documento; numa lista, a mesma linha do documento só conta uma vez."""
-    contagem, valores, vistos, repetidos = {}, [], set(), 0
+    """Valores conferidos no documento.
+
+    Numa lista, a mesma linha do documento só conta uma vez. Um valor com designação nas
+    regras (por exemplo, receita corrente) tem de estar numa linha com essas palavras: se
+    for facultativo e não estiver, não é usado; se for obrigatório, fica por corrigir.
+    Devolve (valores, repetições retiradas, rótulos retirados por falta de designação).
+    """
+    contagem, valores, vistos, repetidos, sem_designacao = {}, [], set(), 0, []
     for v in itens:
         base = id_valido(v['id'] or v['rotulo'])
         i, n = base, 1
@@ -459,6 +469,12 @@ def valores_da_ia(itens, localizador):
             i = f'{base}_{n}'[:64]
         contagem[i] = 1
         item = _valor_doc({**v, 'id': i, 'grupo': id_valido(v['grupo'], 'grupo') if v['grupo'].strip() else ''}, 'ia', localizador)
+        if item['estado'] == 'conferido' and v.get('designacao') and not tem_designacao(item['fonte']['excerto'], v['designacao']):
+            if not v.get('obrigatorio'):
+                sem_designacao.append(item['rotulo'])
+                continue
+            item['estado'] = 'por_corrigir'
+            item['erro'] = f'A linha do documento onde está o valor não tem a designação esperada ({", ".join(v["designacao"])}).'
         chave = (item['grupo'], item['fonte']['pagina'], item['fonte']['excerto'], item['valor'])
         if item['grupo'] and item['estado'] == 'conferido':
             if chave in vistos:
@@ -466,7 +482,7 @@ def valores_da_ia(itens, localizador):
                 continue
             vistos.add(chave)
         valores.append(item)
-    return valores, repetidos
+    return valores, repetidos, sem_designacao
 
 
 def numeros(valores):
@@ -597,9 +613,14 @@ def etapas(conteudo, nome, entidade, data):
     yield progresso('conferencia', 'A conferir cada valor na fonte e as contas…')
     titulos = {p['pagina']: p['titulo'] for p in doc['paginas']}
     localizador = Localizador(doc)
-    valores, repetidos = valores_da_ia(itens_extraidos(extraido, regra), localizador)
+    valores, repetidos, sem_designacao = valores_da_ia(itens_extraidos(extraido, regra), localizador)
     verificacoes, indicadores = calcular_contas(valores, regra, [v.model_dump() for v in extraido.verificacoes])
     alertas = [_alerta(f'identificacao_{i}', 'Identificação por confirmar', t) for i, t in enumerate(avisos_identificacao(ident, doc))]
+    if sem_designacao:
+        alertas.append(_alerta('valores_sem_designacao', 'Valores não usados',
+                               'A IA local indicou valores para ' + ', '.join(f'«{r}»' for r in sem_designacao)
+                               + ', mas a linha do documento onde estão não tem essa designação; não foram usados. '
+                               'Se o documento os apresentar, acrescente-os na revisão.'))
     if repetidos:
         alertas.append(_alerta('linhas_repetidas', 'Linhas repetidas',
                                f'A IA local indicou {repetidos} vez(es) uma linha já usada na mesma lista; as repetições foram retiradas.'))

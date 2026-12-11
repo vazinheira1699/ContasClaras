@@ -65,7 +65,7 @@
     {
       "id": "saldo_anterior",
       "rotulo": "Saldo da gerência anterior",
-      "descricao": "Saldo transitado do ano anterior (no quadro de resultado ou na rubrica 16).",
+      "descricao": "Saldo transitado do ano anterior. Use o quadro do resultado da execução (por exemplo, a linha «Saldo Ano Anterior (1)» do quadro «Execução Orçamental»). A rubrica 16 do quadro da receita só serve se tiver valor; se estiver a zero, o saldo está no quadro do resultado.",
       "obrigatorio": true
     },
     {
@@ -89,14 +89,16 @@
     {
       "id": "receita_corrente_cobrada",
       "rotulo": "Receita corrente cobrada",
-      "descricao": "Só se o documento a apresentar (capítulos 01 a 08).",
-      "obrigatorio": false
+      "descricao": "Só se o documento tiver uma linha com esta designação (por exemplo, «Receitas correntes» ou «Total da receita corrente»). Um capítulo, como Transferências correntes, não é a receita corrente. Se não houver, deixe vazio.",
+      "obrigatorio": false,
+      "designacao": ["receita", "corrente"]
     },
     {
       "id": "despesa_corrente_paga",
       "rotulo": "Despesa corrente paga",
-      "descricao": "Só se o documento a apresentar (agrupamentos 01 a 06).",
-      "obrigatorio": false
+      "descricao": "Só se o documento tiver uma linha com esta designação (por exemplo, «Despesas correntes» ou «Total da despesa corrente»). O total da despesa não é a despesa corrente. Se não houver, deixe vazio.",
+      "obrigatorio": false,
+      "designacao": ["despesa", "corrente"]
     }
   ],
   "grupos": [

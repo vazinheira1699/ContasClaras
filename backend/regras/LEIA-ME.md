@@ -12,7 +12,9 @@ Campos de cada ficheiro:
 - `enquadramento` — diplomas e disposições, com `em_vigor_desde` e `em_vigor_ate`
   (vazio = em vigor). Só entram na leitura as entradas em vigor na data em que o
   documento é submetido.
-- `valores` — valores a extrair (`id` em minúsculas com `_`), com `obrigatorio`.
+- `valores` — valores a extrair (`id` em minúsculas com `_`), com `obrigatorio` e, opcionalmente, `designacao`:
+  palavras que têm de constar da linha do documento onde está o valor (por exemplo `["receita", "corrente"]`).
+  Um valor facultativo sem essas palavras não é usado; um obrigatório fica por corrigir.
 - `grupos` — listas de valores (por exemplo, um por capítulo); cada valor do grupo
   tem um `id` próprio e o campo `grupo`.
 - `verificacoes` — contas com `=`: termos com `+`/`-`, ids de valores e `soma(grupo)`.
