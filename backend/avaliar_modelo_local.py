@@ -205,7 +205,8 @@ def main():
             escrever(f'  {nome}: tipo {"certo" if r["tipo_certo"] else "ERRADO (" + a["identificacao"]["regra_id"] + ")"} · '
                      f'principais {r["principais"][0]}/{r["principais"][1]} · listas {r["listas"][0]}/{r["listas"][1]} · '
                      f'contas {r["contas"][0]}/{r["contas"][1]} · complementares {r["complementares"][0]}/{r["complementares"][1]} · '
-                     f'recusados {r["recusados"]} · {segundos:.0f} s')
+                     f'outros {sum(v["grupo"] == "outros_valores" for v in a["valores"])} · '
+                     f'páginas lidas {len(a["paginas_lidas"])} · recusados {r["recusados"]} · {segundos:.0f} s')
             escrever('    ' + resumo_chamadas(chamadas))
             entidade_doc = a['identificacao']['entidade']
             if a['preparado'] and (entidade_doc, a['identificacao']['regra_id']) not in analisadas:  # uma análise por entidade e tipo (a parte mais lenta)

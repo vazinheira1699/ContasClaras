@@ -86,6 +86,11 @@ def pensar():
     return (_obter('CONTASCLARAS_OLLAMA_PENSAR') or '1').strip().lower() not in ('0', 'nao', 'não', 'false', 'off')
 
 
+def leitura_completa():
+    """Ler também as restantes páginas do documento (CONTASCLARAS_LEITURA_COMPLETA=0 desliga; fica mais rápido)."""
+    return (_obter('CONTASCLARAS_LEITURA_COMPLETA') or '1').strip().lower() not in ('0', 'nao', 'não', 'false', 'off')
+
+
 def pasta_cache():
     return Path(_obter('CONTASCLARAS_CACHE_IA_LOCAL') or PASTA / '.cache-ia-local')
 

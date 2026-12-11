@@ -190,7 +190,7 @@ def construir(a, texto=None, animacoes=True, tema=None, comparacoes=None):
         if len(vs) < 2 or g in em_listas:
             continue
         total = sum((decimal(v['valor']) for v in vs), decimal('0'))
-        comparaveis = len({v['unidade'] for v in vs}) == 1 and vs[0]['unidade'] in ('EUR', '')
+        comparaveis = len({v['unidade'] for v in vs}) == 1 and vs[0]['unidade'] in ('EUR', '') and g != 'outros_valores'
         lotes = _lotes(vs, 4.7, 44)
         for n, lote in enumerate(lotes, 1):
             parte = [v for v, _ in lote]

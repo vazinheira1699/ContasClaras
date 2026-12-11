@@ -117,6 +117,13 @@ Por omissão, cada PDF ou Excel carregado é enviado à IA local (Ollama):
 6. a IA escreve uma breve análise só com os valores confirmados (cada número é
    comparado com esses valores) e é gerada a apresentação.
 
+A IA lê todas as páginas com conteúdo: as páginas principais e as da secção complementar
+da ficha de regras e, depois, as restantes em blocos (mapas de detalhe, plano de
+investimentos…), de onde tira outros valores relevantes (totais, investimentos,
+compromissos). Ficam na revisão como «Outros valores do documento». Num documento de
+20 a 30 páginas, a leitura demora alguns minutos; `CONTASCLARAS_LEITURA_COMPLETA=0` lê só
+as páginas principais.
+
 A aplicação também calcula, sem a IA: o tempo decorrido do ano e a execução da receita,
 da despesa e do investimento face a esse tempo; as somas por tipo pelos códigos do
 classificador económico (receita e despesa correntes e de capital, transferências,

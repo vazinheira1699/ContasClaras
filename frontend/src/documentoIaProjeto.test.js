@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { analiseParaPedido, atualizarLinhas, descodificador, haAlteracoes, linhasIniciais, linhasParaRevisao, mensagemProgresso,
-  novaLinha, pendenciasExportacao, textoInicial } from './documentoIaProjeto.js'
+  novaLinha, pendenciasExportacao, textoInicial, intervalos } from './documentoIaProjeto.js'
 
 const analise = {
   valores: [
@@ -57,4 +57,8 @@ test('progresso e eventos da leitura', () => {
   const cortado = descodificador(() => {})
   cortado.adicionar(enc.encode('{"tipo":"progresso"}\n'))
   assert.throws(() => cortado.terminar(), /terminou antes/)
+})
+
+test('intervalos de páginas', () => {
+  assert.equal(intervalos([2, 3, 4, 5, 8, 10, 11, 12, 22]), '2–5, 8, 10–12, 22')
 })

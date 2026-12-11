@@ -86,7 +86,10 @@ class TestFormulasERegras(unittest.TestCase):
 class TestDocumentosPdf(Base):
     def test_execucao_identificada_extraida_e_conferida(self):
         eventos = self.ler(EXECUCAO)
-        self.assertEqual([e['fase'] for e in eventos if e['tipo'] == 'progresso'][-4:], ['identificacao', 'extracao', 'extracao', 'conferencia'])
+        fases = [e['fase'] for e in eventos if e['tipo'] == 'progresso']
+        self.assertEqual(fases[-1], 'conferencia')
+        self.assertLess(fases.index('identificacao'), fases.index('extracao'))
+        self.assertGreaterEqual(fases.count('extracao'), 3)  # principal, complementar e restantes páginas
         a = eventos[-1]['analise']
         self.assertEqual(a['identificacao']['regra_id'], 'execucao_orcamental')
         self.assertTrue(a['preparado'], a['pendencias'])
@@ -99,11 +102,13 @@ class TestDocumentosPdf(Base):
         tipos = {x['id']: x['valor'] for x in a['agregados']}
         self.assertEqual(tipos['transferencias_cobradas'], '158 667,34')  # capítulos 06 (152 517,34) e 10 (6 150,00)
         self.assertTrue(all(v['estado'] == 'conferido' for v in a['valores']))
-        self.assertEqual(a['uso_ia']['novas'], 3)  # identificação, extração principal e complementar
+        self.assertGreaterEqual(a['uso_ia']['novas'], 4)  # identificação, extração principal, complementar e restantes páginas
+        self.assertEqual(a['paginas_lidas'], [{'pagina': p['pagina'], 'titulo': p['titulo']} for p in a['paginas_lidas']])
+        self.assertNotIn('paginas_omitidas', [x['codigo'] for x in a['alertas']])
         de_novo = self.ler(EXECUCAO)[-1]['analise']
         self.assertEqual(de_novo['uso_ia']['novas'], 0)  # mesmas respostas, vindas da cache
         self.assertEqual(de_novo['assinatura'], a['assinatura'])
-        self.assertEqual(len(self.sim.pedidos), 3)
+        self.assertEqual(len(self.sim.pedidos), a['uso_ia']['chamadas'])
 
     def test_orcamento_com_equilibrio_e_variacao(self):
         a = self.ler(ORCAMENTO)[-1]['analise']
@@ -181,9 +186,11 @@ class TestDocumentosPdf(Base):
 
     def test_pedidos_com_limite_de_resposta_e_campos_fixos(self):
         self.ler(EXECUCAO)
-        identificacao, extracao, complementar = self.sim.pedidos
+        identificacao, extracao = self.sim.pedidos[:2]
+        complementar = next(p for p in self.sim.pedidos if 'Total de disponibilidades' in p['messages'][0]['content'])
+        outras = [p for p in self.sim.pedidos if p['messages'][0]['content'].startswith('Estas páginas')]
+        self.assertTrue(outras and all(p['options']['num_predict'] == 1536 for p in outras + [complementar]))
         self.assertEqual(identificacao['options']['num_predict'], 1024)
-        self.assertIn('Total de disponibilidades', complementar['messages'][0]['content'])
         self.assertEqual(extracao['options']['num_predict'], 3072)
         esquema = extracao['format']
         self.assertEqual(set(esquema['properties']), {'valores', 'listas', 'verificacoes', 'observacoes'})
@@ -216,7 +223,7 @@ class TestContexto(Base):
             eventos = self.ler(EXECUCAO)
         self.assertEqual(sum(p['messages'][0]['content'].startswith('Extraia') for p in simulado.pedidos), 3)  # 2 da principal e 1 complementar
         self.assertTrue(eventos[-1]['analise']['preparado'])
-        self.assertEqual(len(os.listdir(self.cache.name)), 3)  # a resposta cortada não ficou em cache
+        self.assertEqual(len(os.listdir(self.cache.name)), len(simulado.pedidos) - 1)  # a resposta cortada não ficou em cache
 
 
 class TestReconciliacao(Base):
@@ -235,6 +242,35 @@ class TestReconciliacao(Base):
         self.assertIn('Corrigido pela aplicação: a IA indicou 0,00', saldo['aviso'])
         self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 5)
         self.assertIn('valores_corrigidos', [x['codigo'] for x in a['alertas']])
+        self.assertTrue(a['preparado'], a['pendencias'])
+
+
+class TestLeituraCompleta(Base):
+    def test_restantes_paginas_lidas_e_outros_valores(self):
+        from ancoragem import NUMERO
+        from documento_ia import documento_pdf, formatar, decimal
+        from leitura_pdf import ler_documento
+        primeira = self.ler(EXECUCAO)[-1]['analise']
+        lidas_antes = {p['pagina'] for p in primeira['paginas_lidas']}
+        doc = documento_pdf(ler_documento((PASTA / EXECUCAO).read_bytes(), EXECUCAO))
+        self.assertEqual(lidas_antes, {p['pagina'] for p in doc['paginas'] if len(p['texto'].strip()) >= 200})  # todas as páginas com texto
+        pedidos = [p for p in self.sim.pedidos if p['messages'][0]['content'].startswith('Estas páginas')]
+        import re
+        textos = {p['pagina']: p['texto'] for p in doc['paginas']}
+        ja = {v['valor'] for v in primeira['valores']}
+        pagina, numero = next((n, m.group('num')) for q in pedidos for n in map(int, re.findall(r'=== PÁGINA FÍSICA (\d+) ===', q['messages'][1]['content']))
+                              for m in NUMERO.finditer(textos[n]) if len(m.group('num').replace(' ', '').replace('.', '')) >= 6
+                              and formatar(decimal(m.group('num').replace('.', ''))) not in ja)
+        recebida = next(v['valor'] for v in primeira['valores'] if v['id'] == 'receita_cobrada')
+        self.sim.outros = [
+            {'rotulo': 'Total de um quadro de detalhe', 'valor': numero, 'unidade': 'EUR', 'pagina': pagina, 'excerto': ''},
+            {'rotulo': 'Receita cobrada (repetida)', 'valor': recebida, 'unidade': 'EUR', 'pagina': 3, 'excerto': ''},
+            {'rotulo': 'Valor inventado', 'valor': '987 654,32', 'unidade': 'EUR', 'pagina': pagina, 'excerto': ''}]
+        with patch.dict(os.environ, {'CONTASCLARAS_CACHE_IA_LOCAL': tempfile.mkdtemp()}):
+            a = self.ler(EXECUCAO)[-1]['analise']
+        outros = [v for v in a['valores'] if v['grupo'] == 'outros_valores']
+        self.assertEqual([(v['rotulo'], v['valor']) for v in outros][:1], [('Total de um quadro de detalhe', formatar(decimal(numero)))])
+        self.assertNotIn('Valor inventado', [v['rotulo'] for v in outros])  # não consta do documento: não é usado
         self.assertTrue(a['preparado'], a['pendencias'])
 
 

@@ -83,6 +83,8 @@ class OllamaSimulado:
         if sistema.startswith('Identifique'):
             nome = re.match(r'Ficheiro: (.+)', utilizador)[1].strip()
             conteudo = self.identificacao(nome)
+        elif sistema.startswith('Estas páginas'):
+            conteudo = {'valores': list(getattr(self, 'outros', [])), 'observacoes': []}  # restantes páginas: nos testes, o que se definir
         elif sistema.startswith('Extraia'):
             conteudo = self.descuidar(self.extracao(utilizador, sistema))
             if getattr(self, 'ajuste', None):

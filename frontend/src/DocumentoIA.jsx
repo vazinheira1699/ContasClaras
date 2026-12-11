@@ -3,8 +3,7 @@ import EstiloApresentacao from './EstiloApresentacao'
 import { estiloParaPedido } from './estiloApresentacaoProjeto'
 import {
   MAX_CARACTERES_PONTO, MAX_PONTOS, MAX_TITULO, analiseParaPedido, atualizarLinhas, haAlteracoes, lerDocumentoIA, linhasIniciais,
-  linhasParaRevisao, mensagemProgresso, novaLinha, pendenciasExportacao, textoInicial, unidadeTexto, usoTexto,
-} from './documentoIaProjeto'
+  linhasParaRevisao, mensagemProgresso, novaLinha, pendenciasExportacao, textoInicial, unidadeTexto, usoTexto, intervalos } from './documentoIaProjeto'
 
 const data = (iso) => iso ? iso.split('-').reverse().join('/') : ''
 
@@ -138,6 +137,7 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
       <ul>{analise.regras.enquadramento.map((d, i) => <li key={i}><a href={d.ligacao} target="_blank" rel="noreferrer">{d.diploma}</a>, {d.disposicao}: {d.resumo}</li>)}</ul>
     </details>}
     <p className="custo-ia">{usoTexto(analise.uso_ia)} Valores extraídos pela IA local e procurados no documento pela aplicação: o excerto mostrado é sempre texto do documento.</p>
+    <p className="custo-ia">A IA local leu {analise.paginas_lidas.length} {folhas ? 'folhas' : 'páginas'} ({intervalos(analise.paginas_lidas.map((p) => p.pagina))}); as {folhas ? 'folhas' : 'páginas'} sem conteúdo, como capas e separadores, não precisam de leitura.</p>
     {erro && <p className="erro" role="alert">{erro}</p>}
     {analise.alertas.map((a) => <article className="aviso" key={a.codigo}><h3>{a.titulo}</h3><p>{a.mensagem}</p></article>)}
 

@@ -39,6 +39,8 @@ LIMITE_INDICE_PAGINA = 1500
 LIMITE_INDICE = 30000
 LINHAS_INDICE_EXCEL = 25
 MAX_VALORES = 20  # tipo sem regras: valores principais escolhidos pela IA
+MAX_OUTROS = 8  # por bloco das restantes páginas
+GRUPO_OUTROS = 'outros_valores'
 MAX_LINHAS_LISTA = 17  # capítulos da receita (01 a 17); a despesa tem menos agrupamentos
 EXCERTO_IA = 120  # o excerto da IA só indica a linha: o excerto mostrado vem do documento
 # Limites de resposta (tokens): sem eles, um modelo pequeno pode escrever até encher o contexto,
@@ -415,6 +417,27 @@ SISTEMA_EXTRACAO = (
     'como no documento, valor, pagina, excerto); no máximo 17 entradas; lista vazia se o quadro não constar.\n'
     '- verificacoes: até 3 contas adicionais que o documento permita conferir, com os ids (pode ficar vazio); '
     'observacoes: até 3 dúvidas reais (pode ficar vazio).\n' + SISTEMA_COMUM)
+class ValorOutro(BaseModel):
+    rotulo: str = Field(max_length=160)
+    valor: str = Field(max_length=30)
+    unidade: str = Field(max_length=10)
+    pagina: int
+    excerto: str = Field(max_length=EXCERTO_IA)
+
+
+class OutrosIA(BaseModel):
+    valores: list[ValorOutro] = Field(max_length=MAX_OUTROS)
+    observacoes: list[str] = Field(max_length=2)
+
+
+SISTEMA_OUTRAS = (
+    'Estas páginas fazem parte de um documento financeiro português de uma autarquia. Os valores principais já foram '
+    'extraídos (lista JÁ EXTRAÍDOS). Extraia destas páginas até 8 outros valores relevantes para cidadãos e eleitos locais: '
+    'totais e subtotais de quadros, investimentos e projetos (designação e montante previsto ou executado), dívidas, '
+    'compromissos, fundos e outros montantes importantes. Não repita os JÁ EXTRAÍDOS, não extraia linhas de detalhe pouco '
+    'relevantes nem valores a zero. Se não houver nada relevante, devolva a lista vazia. Responda só com JSON: valores, com '
+    'rotulo (designação como no documento), valor, unidade ("EUR", "%", "n.º" ou vazio), pagina e excerto; observacoes: '
+    'até 2 dúvidas reais.\n')
 SISTEMA_EXTRACAO_GENERICA = (
     'Extraia os valores principais de um documento financeiro português. Não há regras específicas para este tipo: '
     'escolha até 20 valores principais (totais e subtotais). Responda só com JSON:\n'
@@ -510,6 +533,40 @@ def extrair(doc, ident, regra, data, fator=1.0, secao=None):
                            {'role': 'user', 'content': f'DOCUMENTO: {ident.tipo_documento}\nENTIDADE: {ident.entidade}\nPERÍODO: {ident.periodo}\n\n{corpo}'}]}
     extraido, uso = ia_local.pedir_json('extracao' if secao is None else f'extracao_{nome_secao}', VERSAO, pedido, esquema)
     return extraido, uso, paginas, omitidas
+
+
+def blocos_restantes(doc, enviadas):
+    """Páginas com texto ainda não enviadas à IA, em blocos que cabem num pedido (leitura completa do documento)."""
+    pdf = pymupdf.open(stream=doc['conteudo'], filetype='pdf') if doc['formato'] == 'pdf' and doc.get('conteudo') else None
+    limite, blocos, bloco, total = orcamento_caracteres(), [], [], 0
+    for p in doc['paginas']:
+        if p['pagina'] in enviadas or len(p['texto'].strip()) < 200:
+            continue  # páginas sem texto ou só com um título (separadores dos mapas)
+        if 'texto_ia' not in p:
+            chave = (doc.get('sha256'), p['pagina'])
+            if chave not in _QUADROS:
+                _QUADROS[chave] = (pdf is not None and p.get('metodo') == 'texto' and texto_com_quadros(pdf, p['pagina'])) or None
+            p['texto_ia'] = _QUADROS[chave] or p['texto']
+        if bloco and total + len(p['texto_ia']) > limite:
+            blocos.append(bloco)
+            bloco, total = [], 0
+        bloco.append(p)
+        total += len(p['texto_ia'])
+    if bloco:
+        blocos.append(bloco)
+    return blocos
+
+
+def extrair_outras(doc, ident, bloco, ja_extraidos):
+    """Pedido para um bloco das restantes páginas: outros valores relevantes que constem delas."""
+    cabecalho = 'FOLHA' if doc['formato'] == 'xlsx' else 'PÁGINA FÍSICA'
+    limite = orcamento_caracteres()
+    corpo = '\n\n'.join(f'=== {cabecalho} {p["pagina"]} ===\n{p["texto_ia"][:limite]}' for p in bloco)
+    pedido = {'options': {'temperature': 0, 'num_ctx': ia_local.contexto(), 'num_predict': SAIDA_SECAO},
+              'messages': [{'role': 'system', 'content': SISTEMA_OUTRAS + SISTEMA_COMUM},
+                           {'role': 'user', 'content': f'DOCUMENTO: {ident.tipo_documento}\nENTIDADE: {ident.entidade}\nPERÍODO: {ident.periodo}\n'
+                                                       f'JÁ EXTRAÍDOS: {"; ".join(ja_extraidos)[:3000]}\n\n{corpo}'}]}
+    return ia_local.pedir_json('extracao_outras', VERSAO, pedido, OutrosIA)
 
 
 def extrair_com_repeticao(doc, ident, regra, data, secao=None):
@@ -781,11 +838,33 @@ def etapas(conteudo, nome, entidade, data):
         itens += itens_extraidos(extra, regra, secao.id)
         observacoes += list(extra.observacoes)
         lidas.update({p['pagina']: p for p in paginas_s})
+    if ia_local.leitura_completa():
+        blocos = blocos_restantes(doc, set(lidas))
+        for k, bloco in enumerate(blocos, 1):
+            yield progresso('extracao', f'A IA local está a ler as restantes páginas ({k} de {len(blocos)})…', modelo=m)
+            try:
+                extra, uso_o = extrair_outras(doc, ident, bloco, [i['rotulo'] for i in itens])
+            except HTTPException as e:
+                alertas_secoes.append(_alerta(f'outras_{k}', 'Páginas não lidas', f'Páginas {", ".join(str(p["pagina"]) for p in bloco)}: {e.detail}'))
+                continue
+            usos.append(uso_o)
+            if cortado(uso_o):
+                alertas_secoes.append(_alerta(f'outras_{k}', 'Páginas lidas em parte',
+                                              f'O pedido das páginas {", ".join(str(p["pagina"]) for p in bloco)} excedeu o contexto do modelo; os valores dessas páginas não foram usados.'))
+                continue
+            for n, v in enumerate(extra.valores, 1):
+                itens.append({'id': f'outro_{k}_{n:02d}', 'rotulo': v.rotulo, 'valor': v.valor, 'unidade': v.unidade, 'grupo': GRUPO_OUTROS,
+                              'pagina': v.pagina, 'excerto': v.excerto})
+            observacoes += list(extra.observacoes)
+            lidas.update({p['pagina']: p for p in bloco})
+    omitidas = [n for n in omitidas if n not in lidas]
     paginas = [lidas[n] for n in sorted(lidas)]
     yield progresso('conferencia', 'A conferir cada valor na fonte e as contas…')
     titulos = {p['pagina']: p['titulo'] for p in doc['paginas']}
     localizador = Localizador(doc)
     valores, repetidos, sem_designacao = valores_da_ia(itens, localizador)
+    ja = {(v['valor'], v['fonte']['pagina']) for v in valores if v['grupo'] != GRUPO_OUTROS and v['estado'] == 'conferido'}
+    valores = [v for v in valores if v['grupo'] != GRUPO_OUTROS or (v['estado'] == 'conferido' and (v['valor'], v['fonte']['pagina']) not in ja)]
     correcoes = reconciliar(valores, regra, localizador)
     verificacoes, indicadores, derivados = calcular_contas(valores, regra, [v.model_dump() for v in getattr(extraido, 'verificacoes', [])],
                                                            ident.data_referencia)
@@ -811,8 +890,8 @@ def etapas(conteudo, nome, entidade, data):
                                'Confirme o tipo, a entidade e o período, ou aumente CONTASCLARAS_OLLAMA_CONTEXTO se o computador o permitir.'))
     if omitidas:
         alertas.append(_alerta('paginas_omitidas', 'Páginas não enviadas à IA',
-                               f'Para caber no limite do modelo, a IA leu as primeiras páginas indicadas e não as páginas/folhas '
-                               f'{", ".join(map(str, omitidas))}. Se faltar algum valor, acrescente-o na revisão.'))
+                               f'A IA local não leu as páginas/folhas {", ".join(map(str, omitidas))} (com a leitura completa desligada, '
+                               'CONTASCLARAS_LEITURA_COMPLETA=0, só lê as páginas principais).'))
     for i, o in enumerate(list(ident.observacoes) + observacoes):
         alertas.append(_alerta(f'nota_ia_{i}', 'Nota da IA local', o[:300]))
     if regra.id == 'generico':
@@ -828,7 +907,7 @@ def etapas(conteudo, nome, entidade, data):
                            'data_referencia': ident.data_referencia, 'fonte_periodo': ident.fonte_periodo.model_dump()},
          'regras': regras_base.resumo_publico(regra, data),
          'grupos_regra': [{'id': c.id, 'rotulo': f'{g.rotulo} — {c.rotulo.lower()}' if g.colunas else g.rotulo}
-                          for g in regra.grupos for c in regras_base.colunas(g)],
+                          for g in regra.grupos for c in regras_base.colunas(g)] + [{'id': GRUPO_OUTROS, 'rotulo': 'Outros valores do documento'}],
          'listas_regra': [{'id': g.id, 'rotulo': g.rotulo, 'colunas': [{'id': c.id, 'rotulo': c.rotulo} for c in g.colunas]}
                           for g in regra.grupos if g.colunas],
          'agregados': derivados['agregados'],
@@ -992,6 +1071,9 @@ def factos(a, regra):
     nomes = {g.id: g.rotulo for g in regra.grupos}
     for g, linhas in grupos.items():
         total = sum((decimal(v['valor']) for v in linhas), Decimal(0))
+        if g == GRUPO_OUTROS:  # valores de várias naturezas: sem peso
+            f['outros_valores_do_documento'] = [{'valor': v['rotulo'], 'montante': v['valor'] + unidade_texto(v['unidade'])} for v in linhas]
+            continue
         f[nomes.get(g, g)] = [{'valor': v['rotulo'], 'montante': v['valor'] + unidade_texto(v['unidade']),
                                'peso_no_grupo': (formatar(decimal(v['valor']) / total * 100) + '%') if total else 'não calculável'}
                               for v in linhas]

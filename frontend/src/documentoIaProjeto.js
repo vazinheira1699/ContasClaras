@@ -108,6 +108,18 @@ export function novaLinha(linhas, pagina = 1) {
     estado: 'novo', erro: null, remover: false, novo: true }
 }
 
+export function intervalos(numeros) {
+  const ns = [...new Set(numeros)].sort((a, b) => a - b)
+  const partes = []
+  for (let i = 0; i < ns.length; i++) {
+    let j = i
+    while (j + 1 < ns.length && ns[j + 1] === ns[j] + 1) j++
+    partes.push(j > i ? `${ns[i]}–${ns[j]}` : `${ns[i]}`)
+    i = j
+  }
+  return partes.join(', ')
+}
+
 export function unidadeTexto(u) {
   return u === 'EUR' ? ' €' : u === '%' ? '%' : u ? ` ${u}` : ''
 }
