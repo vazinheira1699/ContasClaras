@@ -74,6 +74,13 @@ class Formula(BaseModel):
 class Faixa(BaseModel):
     ate: float | None = None  # limite superior (inclusive); a última faixa não tem limite
     texto: str
+    tom: str = 'neutro'  # 'positivo', 'neutro' ou 'atencao': a análise começa pelos pontos positivos
+
+
+class Orientacao(BaseModel):
+    """Orientação da análise que só se aplica se existirem os dados indicados (ids de valores, indicadores ou somas)."""
+    texto: str
+    requer: list[str] = []
 
 
 class Indicador(BaseModel):
@@ -98,7 +105,8 @@ class Regra(BaseModel):
     agregados: list[Agregado] = []
     verificacoes: list[Formula] = []
     indicadores: list[Indicador] = []
-    analise: list[str] = []
+    analise: list[str | Orientacao] = []
+    finalidades: dict[str, str] = {}  # agrupamento da despesa (código) -> para que serve, em linguagem simples
     cuidados: list[str] = []
 
 

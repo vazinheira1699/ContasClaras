@@ -615,7 +615,9 @@ def valores_da_ia(itens, localizador):
     Numa lista, a mesma linha do documento só conta uma vez. Um valor com designação nas
     regras (por exemplo, receita corrente) tem de estar numa linha com essas palavras: se
     for facultativo e não estiver, não é usado; se for obrigatório, fica por corrigir.
-    Devolve (valores, repetições retiradas, rótulos retirados por falta de designação).
+    Um valor que não é essencial (obrigatório nas regras) e não se confirma no documento não é usado:
+    só os essenciais ficam por corrigir.
+    Devolve (valores, repetições retiradas, rótulos de valores não usados).
     """
     contagem, valores, vistos, repetidos, sem_designacao = {}, [], set(), 0, []
     for v in itens:
@@ -633,6 +635,10 @@ def valores_da_ia(itens, localizador):
                 continue
             item['estado'] = 'por_corrigir'
             item['erro'] = f'A linha do documento onde está o valor não tem a designação esperada ({", ".join(v["designacao"])}).'
+        if item['estado'] != 'conferido' and not v.get('obrigatorio'):
+            if item['grupo'] != GRUPO_OUTROS:
+                sem_designacao.append(item['rotulo'])
+            continue
         chave = (item['grupo'], item['fonte']['pagina'], item['fonte']['excerto'], item['valor'])
         if item['grupo'] and item['estado'] == 'conferido':
             if chave in vistos:
@@ -740,8 +746,9 @@ def calcular_contas(valores, regra, propostas, data_referencia=None):
     for ind in regra.indicadores:
         v = formulas.calcular_indicador(ind.formula, por_id, grupos)
         if v is not None:
+            fx = leituras.faixa(ind, v)
             indicadores.append({'id': ind.id, 'rotulo': ind.rotulo, 'valor': formatar(v), 'unidade': ind.unidade, 'formula': ind.formula,
-                                'explicacao': ind.explicacao, 'leitura': leituras.leitura(ind, v)})
+                                'explicacao': ind.explicacao, 'leitura': fx.texto if fx else None, 'tom': fx.tom if fx else 'neutro'})
     extra = {'agregados': [{**x, 'valor': formatar(x['valor'])} for x in mostrar], 'avisos': avisos}
     return verificacoes, indicadores, extra
 
@@ -752,12 +759,11 @@ def estado_revisao(a, regra):
     if not a['valores']:
         pendencias.append('Não há valores extraídos. Acrescente os valores na revisão ou confirme o documento.')
     ids = {v['id'] for v in a['valores'] if v['estado'] == 'conferido'}
-    em_falta = [r.rotulo for r in regra.valores if r.obrigatorio and r.id not in ids]
+    for r in regra.valores:
+        if r.obrigatorio and r.id not in ids:
+            pendencias.append(f'Dado essencial em falta: {r.rotulo}. A IA local não o encontrou no documento; acrescente-o na revisão '
+                              '(valor e página), se constar.')
     alertas = [x for x in a['alertas'] if x['codigo'] != 'valores_em_falta']
-    if em_falta:
-        alertas.append({'codigo': 'valores_em_falta', 'titulo': 'Valores esperados não encontrados',
-                        'mensagem': 'A IA local não encontrou: ' + '; '.join(em_falta) + '. Ausência não equivale a zero; acrescente-os na revisão se constarem do documento.',
-                        'bloqueia': False})
     a['pendencias'], a['alertas'], a['preparado'] = pendencias, alertas, not pendencias
     return a
 
@@ -880,11 +886,13 @@ def etapas(conteudo, nome, entidade, data):
         alertas.append(_alerta('valores_corrigidos', 'Valores corrigidos pela aplicação',
                                'Para as contas das regras coincidirem, a aplicação trocou por valores do próprio documento: '
                                + '; '.join(correcoes) + '. Confirme-os na tabela.'))
-    if sem_designacao:
-        alertas.append(_alerta('valores_sem_designacao', 'Valores não usados',
-                               'A IA local indicou valores para ' + ', '.join(f'«{r}»' for r in sem_designacao)
-                               + ', mas a linha do documento onde estão não tem essa designação; não foram usados. '
-                               'Se o documento os apresentar, acrescente-os na revisão.'))
+    encontrados = {v['id'] for v in valores if v['estado'] == 'conferido'}
+    faltam = list(dict.fromkeys(sem_designacao + [r.rotulo for r in regra.valores if not r.obrigatorio and r.id not in encontrados
+                                                  and r.rotulo not in sem_designacao]))
+    if faltam:
+        alertas.append(_alerta('dados_complementares', 'Dados complementares não encontrados',
+                               'Não constam deste documento, ou não foi possível confirmá-los: ' + '; '.join(faltam)
+                               + '. Não são essenciais: a análise e a apresentação usam só os dados encontrados.'))
     if repetidos:
         alertas.append(_alerta('linhas_repetidas', 'Linhas repetidas',
                                f'A IA local indicou {repetidos} vez(es) uma linha já usada na mesma lista; as repetições foram retiradas.'))
@@ -896,8 +904,9 @@ def etapas(conteudo, nome, entidade, data):
         alertas.append(_alerta('paginas_omitidas', 'Páginas não enviadas à IA',
                                f'A IA local não leu as páginas/folhas {", ".join(map(str, omitidas))} (com a leitura completa desligada, '
                                'CONTASCLARAS_LEITURA_COMPLETA=0, só lê as páginas principais).'))
-    for i, o in enumerate(list(ident.observacoes) + observacoes):
-        alertas.append(_alerta(f'nota_ia_{i}', 'Nota da IA local', o[:300]))
+    notas = list(dict.fromkeys(o.strip()[:300] for o in list(ident.observacoes) + observacoes if o.strip()))[:5]
+    if notas:
+        alertas.append(_alerta('notas_ia', 'Notas da IA local', ' · '.join(notas)))
     if regra.id == 'generico':
         alertas.append(_alerta('sem_regras', 'Tipo sem regras específicas',
                                'Este tipo de documento não está na base de regras. A aplicação só confirma que cada valor consta da fonte; não há contas legais a conferir.'))
@@ -1047,7 +1056,11 @@ SISTEMA_ANALISE = (
     'Explique em poucas palavras o significado de cada termo técnico na primeira vez que o usar (o campo significado ajuda).\n'
     'Siga as ORIENTAÇÕES e respeite os CUIDADOS e o ENQUADRAMENTO EM VIGOR (pode citá-lo pelo diploma e artigo). '
     'Não afirme cumprimento ou incumprimento legal que os factos não permitam concluir.\n'
-    'Não avalie a gestão, não atribua causas, não faça previsões nem recomendações e não use juízos de valor.\n'
+    'Tom construtivo e positivo, próprio da comunicação de uma autarquia aos seus cidadãos: comece pelos PONTOS POSITIVOS; '
+    'apresente a despesa pelo que permite fazer pela população (use para_que_serve quando existir: serviços, funcionamento, '
+    'apoios, investimento). Refira os PONTOS DE ATENÇÃO de forma serena e factual, sem os omitir nem dramatizar.\n'
+    'Fale só dos dados que constam dos FACTOS; não refira dados que não existem nem diga que faltam.\n'
+    'Não invente resultados nem causas, não faça previsões nem promessas e não critique a gestão.\n'
     'Título com no máximo 10 palavras, com a mensagem principal. Entre 4 e 6 pontos, cada um com no máximo 40 palavras, '
     'do mais importante para o menos importante.')
 
@@ -1065,6 +1078,10 @@ def factos(a, regra):
          'indicadores_calculados': [{'indicador': i['rotulo'], 'valor': i['valor'] + unidade_texto(i['unidade']),
                                      **({'significado': i['explicacao']} if i.get('explicacao') else {})} for i in a['indicadores']],
          'leituras': [f'{i["rotulo"]}: {i["valor"]}{unidade_texto(i["unidade"])} — {i["leitura"]}.' for i in a['indicadores'] if i.get('leitura')],
+         'pontos_positivos': [f'{i["rotulo"]}: {i["valor"]}{unidade_texto(i["unidade"])} — {i["leitura"]}.' for i in a['indicadores']
+                              if i.get('leitura') and i.get('tom') == 'positivo'],
+         'pontos_de_atencao': [f'{i["rotulo"]}: {i["valor"]}{unidade_texto(i["unidade"])} — {i["leitura"]}.' for i in a['indicadores']
+                               if i.get('leitura') and i.get('tom') == 'atencao'],
          'somas_por_tipo': [{'soma': x['rotulo'], 'montante': x['valor'] + unidade_texto(x['unidade'])} for x in a.get('agregados', [])],
          'contas_conferidas': [{'conta': v['descricao'], 'resultado': 'coincide' if v['estado'] == 'coincide' else 'não coincide (confirmado na revisão)'}
                                for v in a['verificacoes'] if v['estado'] in ('coincide', 'difere')]}
@@ -1072,14 +1089,17 @@ def factos(a, regra):
     for v in valores:
         if v['grupo']:
             grupos.setdefault(v['grupo'], []).append(v)
-    nomes = {g.id: g.rotulo for g in regra.grupos}
+    nomes = {x['id']: x['rotulo'] for x in a.get('grupos_regra', [])} or {g.id: g.rotulo for g in regra.grupos}
     for g, linhas in grupos.items():
         total = sum((decimal(v['valor']) for v in linhas), Decimal(0))
         if g == GRUPO_OUTROS:  # valores de várias naturezas: sem peso
             f['outros_valores_do_documento'] = [{'valor': v['rotulo'], 'montante': v['valor'] + unidade_texto(v['unidade'])} for v in linhas]
             continue
+        despesa = any(g in [c.id for c in regras_base.colunas(x)] and x.classificacao == 'despesa' for x in regra.grupos)
         f[nomes.get(g, g)] = [{'valor': v['rotulo'], 'montante': v['valor'] + unidade_texto(v['unidade']),
-                               'peso_no_grupo': (formatar(decimal(v['valor']) / total * 100) + '%') if total else 'não calculável'}
+                               'peso_no_grupo': (formatar(decimal(v['valor']) / total * 100) + '%') if total else 'não calculável',
+                               **({'para_que_serve': regra.finalidades[c]} if despesa and (c := leituras.codigo_economico([v['rotulo']], 'despesa'))
+                                  in regra.finalidades else {})}
                               for v in linhas]
     f['enquadramento_em_vigor'] = [f'{d["diploma"]}, {d["disposicao"]}: {d["resumo"]}' for d in a['regras']['enquadramento']]
     comparacoes = historico.comparar(a)
@@ -1124,7 +1144,12 @@ def escrever_analise(a, regra):
     if not a['preparado']:
         raise HTTPException(422, 'Resolva primeiro as pendências. A análise só é escrita a partir de valores conferidos.')
     f = factos(a, regra)
-    sistema = (SISTEMA_ANALISE + '\n\nORIENTAÇÕES:\n' + '\n'.join(f'- {x}' for x in regra.analise)
+    disponiveis = ({v['id'] for v in a['valores'] if v['estado'] == 'conferido'} | {i['id'] for i in a['indicadores']}
+                   | {x['id'] for x in a.get('agregados', [])} | {v['grupo'] for v in a['valores'] if v['grupo']}
+                   | ({'comparacao'} if f.get('comparacao_com_relatorios_anteriores') else set()))
+    orientacoes = [x if isinstance(x, str) else x.texto for x in regra.analise
+                   if isinstance(x, str) or not x.requer or set(x.requer) & disponiveis]
+    sistema = (SISTEMA_ANALISE + '\n\nORIENTAÇÕES:\n' + '\n'.join(f'- {x}' for x in orientacoes)
                + '\n\nCUIDADOS:\n' + '\n'.join(f'- {x}' for x in regra.cuidados))
     mensagens = [{'role': 'system', 'content': sistema},
                  {'role': 'user', 'content': 'FACTOS (já conferidos pela aplicação):\n' + json.dumps(f, ensure_ascii=False, indent=1)}]

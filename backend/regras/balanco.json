@@ -33,13 +33,13 @@
       "id": "ativo_nao_corrente",
       "rotulo": "Ativo não corrente",
       "descricao": "",
-      "obrigatorio": true
+      "obrigatorio": false
     },
     {
       "id": "ativo_corrente",
       "rotulo": "Ativo corrente",
       "descricao": "",
-      "obrigatorio": true
+      "obrigatorio": false
     },
     {
       "id": "ativo_total",
@@ -57,13 +57,13 @@
       "id": "passivo_nao_corrente",
       "rotulo": "Passivo não corrente",
       "descricao": "",
-      "obrigatorio": true
+      "obrigatorio": false
     },
     {
       "id": "passivo_corrente",
       "rotulo": "Passivo corrente",
       "descricao": "",
-      "obrigatorio": true
+      "obrigatorio": false
     },
     {
       "id": "passivo_total",
@@ -75,7 +75,7 @@
       "id": "patrimonio_liquido_passivo_total",
       "rotulo": "Total do património líquido e do passivo",
       "descricao": "",
-      "obrigatorio": true
+      "obrigatorio": false
     }
   ],
   "grupos": [],

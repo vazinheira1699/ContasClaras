@@ -30,7 +30,15 @@ Campos de cada ficheiro:
 - `indicadores` — fórmulas com `+ - * /`, calculadas a partir dos valores confirmados, dos `agregados` e de
   `tempo_decorrido` (percentagem do ano decorrida na data de referência). `explicacao` diz em linguagem simples
   o que o indicador mede; `faixas` dão a leitura do valor (a primeira faixa cujo limite `ate` não é ultrapassado).
-- `analise` e `cuidados` — orientações para a análise escrita pela IA (para cidadãos e eleitos locais).
+- `obrigatorio` marca os dados essenciais: só a falta de um dado essencial (ou um essencial que não se confirma no
+  documento) dá erro e impede a apresentação. Os outros, se não constarem ou não se confirmarem, não são usados e
+  aparecem num só aviso («Dados complementares não encontrados»).
+- `faixas` podem ter `tom` (`positivo`, `neutro` ou `atencao`): a análise começa pelos pontos positivos e refere os
+  de atenção de forma serena.
+- `finalidades` — para que serve cada agrupamento da despesa (por código), para a análise apresentar a despesa pelo
+  que permite fazer pela população.
+- `analise` e `cuidados` — orientações para a análise escrita pela IA (para cidadãos e eleitos locais). Uma
+  orientação pode ser `{"texto": …, "requer": [ids]}`: só entra se existir pelo menos um desses dados.
 
 Manutenção: quando a lei mudar, acrescente a nova entrada em `enquadramento`
 (com a data de entrada em vigor), preencha `em_vigor_ate` na anterior e atualize

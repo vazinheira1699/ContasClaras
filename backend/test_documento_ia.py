@@ -274,6 +274,44 @@ class TestLeituraCompleta(Base):
         self.assertTrue(a['preparado'], a['pendencias'])
 
 
+class TestEssenciais(Base):
+    def test_so_os_dados_essenciais_dao_erro(self):
+        def ajuste(conteudo):
+            for v in conteudo['valores']:
+                if v['id'] == 'saldo_execucao':
+                    v['valor'] = '987 654,32'  # não é essencial e não consta: não é usado, não dá erro
+            return conteudo
+        self.sim.ajuste = ajuste
+        a = self.ler(EXECUCAO)[-1]['analise']
+        self.assertNotIn('saldo_execucao', [v['id'] for v in a['valores']])
+        self.assertTrue(a['preparado'], a['pendencias'])
+        aviso = next(x for x in a['alertas'] if x['codigo'] == 'dados_complementares')
+        self.assertIn('Saldo de execução orçamental', aviso['mensagem'])
+        self.assertFalse(aviso['bloqueia'])
+
+        def sem_receita(conteudo):
+            conteudo['valores'] = [v for v in conteudo['valores'] if v['id'] != 'receita_cobrada']
+            return conteudo
+        self.sim.ajuste = sem_receita
+        with patch.dict(os.environ, {'CONTASCLARAS_CACHE_IA_LOCAL': tempfile.mkdtemp()}):
+            b = self.ler(EXECUCAO)[-1]['analise']
+        self.assertFalse(b['preparado'])
+        self.assertTrue(any(p.startswith('Dado essencial em falta: Receita cobrada') for p in b['pendencias']), b['pendencias'])
+
+    def test_analise_adaptada_aos_dados_e_construtiva(self):
+        from documento_ia import factos
+        a = self.ler(EXECUCAO)[-1]['analise']
+        f = factos(a, regras_base.regra('execucao_orcamental'))
+        self.assertIn('pontos_positivos', f)
+        despesa = f['Despesa por agrupamento — pago']
+        self.assertEqual(despesa[0]['para_que_serve'], 'as pessoas que asseguram os serviços prestados à população')
+        rev = self.revisao(a, assinatura=a['assinatura'])
+        self.c.post('/documento-ia/analise', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(rev)})
+        sistema = self.sim.pedidos[-1]['messages'][0]['content']
+        self.assertIn('comece pelos PONTOS POSITIVOS', sistema)
+        self.assertNotIn('Se houver comparação com o mesmo período do ano anterior', sistema)  # sem esses dados, não se pede
+
+
 class TestHistorico(Base):
     def test_comparacao_com_relatorio_anterior_da_mesma_entidade(self):
         primeiro, segundo = 'RF 2024 31032024.pdf', 'RF 2024 30062024.pdf'  # Samora Correia, março e junho de 2024

@@ -115,7 +115,8 @@ def construir(a, texto=None, animacoes=True, tema=None, comparacoes=None):
                ['Valor', 'Montante', 'Fonte'], [7.2, 3.3, 1.5], .75, 1.5, [h for _, h in lote])
 
     indicadores = a['indicadores']
-    com_leitura = [i for i in indicadores if i.get('leitura')][:3]
+    ordem_tom = {'positivo': 0, 'neutro': 1, 'atencao': 2}  # primeiro os pontos positivos
+    com_leitura = sorted((i for i in indicadores if i.get('leitura')), key=lambda i: ordem_tom.get(i.get('tom'), 1))[:3]
     if com_leitura:
         sl = base('Leitura em números', todas,
                   '\n'.join(f'{i["rotulo"]} = {i["formula"]} = {i["valor"]}{unidade_texto(i["unidade"])}: {i["leitura"]}. {i.get("explicacao", "")}'

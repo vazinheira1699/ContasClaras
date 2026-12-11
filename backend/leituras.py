@@ -88,9 +88,14 @@ def agregados(valores, regra):
     return por_id, mostrar, avisos
 
 
-def leitura(indicador, valor):
-    """Texto da primeira faixa cujo limite o valor não ultrapassa."""
+def faixa(indicador, valor):
+    """Primeira faixa cujo limite o valor não ultrapassa (texto e tom da leitura), ou None."""
     for f in indicador.faixas:
         if f.ate is None or valor <= Decimal(str(f.ate)):
-            return f.texto
+            return f
     return None
+
+
+def leitura(indicador, valor):
+    f = faixa(indicador, valor)
+    return f.texto if f else None

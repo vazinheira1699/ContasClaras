@@ -180,10 +180,12 @@
       "faixas": [
         {
           "ate": -0.01,
-          "texto": "a receita corrente prevista não cobre a despesa corrente prevista"
+          "texto": "a receita corrente prevista não cobre a despesa corrente prevista",
+          "tom": "atencao"
         },
         {
-          "texto": "a receita corrente prevista cobre a despesa corrente prevista"
+          "texto": "a receita corrente prevista cobre a despesa corrente prevista",
+          "tom": "positivo"
         }
       ]
     },
@@ -321,5 +323,18 @@
         "01"
       ]
     }
-  ]
+  ],
+  "finalidades": {
+    "01": "as pessoas que asseguram os serviços prestados à população",
+    "02": "o funcionamento dos serviços, a manutenção e a limpeza do espaço público",
+    "03": "os encargos de empréstimos e outros encargos financeiros",
+    "04": "os apoios a famílias, associações e instituições da comunidade",
+    "05": "subsídios",
+    "06": "outras despesas de funcionamento",
+    "07": "o investimento em obras, equipamentos e espaço público",
+    "08": "os apoios ao investimento de outras entidades",
+    "09": "aplicações financeiras",
+    "10": "a amortização de empréstimos",
+    "11": "outras despesas de capital"
+  }
 }

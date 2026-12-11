@@ -96,7 +96,7 @@
       "id": "saldo_execucao",
       "rotulo": "Saldo de execução orçamental",
       "descricao": "Saldo apresentado pelo documento (saldo anterior + receita cobrada − despesa paga). Só se o documento o apresentar; não calcule.",
-      "obrigatorio": true,
+      "obrigatorio": false,
       "designacao": [
         "saldo"
       ]
@@ -294,14 +294,17 @@
       "faixas": [
         {
           "ate": -10,
-          "texto": "abaixo do ritmo do ano"
+          "texto": "abaixo do ritmo do ano",
+          "tom": "atencao"
         },
         {
           "ate": 10,
-          "texto": "em linha com o tempo decorrido do ano"
+          "texto": "em linha com o tempo decorrido do ano",
+          "tom": "positivo"
         },
         {
-          "texto": "acima do ritmo do ano"
+          "texto": "acima do ritmo do ano",
+          "tom": "positivo"
         }
       ]
     },
@@ -341,10 +344,12 @@
       "faixas": [
         {
           "ate": -0.01,
-          "texto": "a despesa paga foi superior à receita cobrada no período"
+          "texto": "a despesa paga no período foi superior à receita cobrada, com recurso ao saldo do ano anterior",
+          "tom": "atencao"
         },
         {
-          "texto": "a receita cobrada cobriu a despesa paga no período"
+          "texto": "a receita cobrada cobriu a despesa paga no período",
+          "tom": "positivo"
         }
       ]
     },
@@ -380,10 +385,12 @@
       "faixas": [
         {
           "ate": -0.01,
-          "texto": "a receita corrente não cobriu a despesa corrente no período"
+          "texto": "a receita corrente não cobriu a despesa corrente no período",
+          "tom": "atencao"
         },
         {
-          "texto": "a receita corrente cobriu a despesa corrente no período"
+          "texto": "a receita corrente cobriu a despesa corrente no período",
+          "tom": "positivo"
         }
       ]
     },
@@ -403,14 +410,17 @@
       "faixas": [
         {
           "ate": -10,
-          "texto": "abaixo do ritmo do ano"
+          "texto": "abaixo do ritmo do ano",
+          "tom": "atencao"
         },
         {
           "ate": 10,
-          "texto": "em linha com o tempo decorrido do ano"
+          "texto": "em linha com o tempo decorrido do ano",
+          "tom": "positivo"
         },
         {
-          "texto": "acima do ritmo do ano"
+          "texto": "acima do ritmo do ano",
+          "tom": "positivo"
         }
       ]
     },
@@ -430,14 +440,17 @@
       "faixas": [
         {
           "ate": -0.005,
-          "texto": "diminuiu face ao mesmo período do ano anterior"
+          "texto": "diminuiu face ao mesmo período do ano anterior",
+          "tom": "atencao"
         },
         {
           "ate": 0.005,
-          "texto": "manteve-se face ao mesmo período do ano anterior"
+          "texto": "manteve-se face ao mesmo período do ano anterior",
+          "tom": "neutro"
         },
         {
-          "texto": "aumentou face ao mesmo período do ano anterior"
+          "texto": "aumentou face ao mesmo período do ano anterior",
+          "tom": "positivo"
         }
       ]
     },
@@ -470,13 +483,52 @@
     }
   ],
   "analise": [
-    "Escrever para cidadãos e eleitos locais: frases curtas, sem siglas e sem códigos; explicar cada termo técnico na primeira vez (por exemplo, dotações: o que o orçamento permite gastar no ano).",
-    "Começar pela mensagem principal: como avançaram a receita e a despesa face ao tempo decorrido do ano, usando as LEITURAS.",
-    "Explicar o saldo: quanto vem do ano anterior e quanto resulta do próprio período (saldo do período).",
-    "Dizer de onde vem a receita (transferências e receitas próprias) e em que se gasta (agrupamentos com mais peso, pessoal).",
-    "Referir o investimento (despesa de capital) e, se existirem, os compromissos assumidos, as obrigações por pagar e as disponibilidades de tesouraria.",
-    "Se houver comparação com o mesmo período do ano anterior ou com relatórios anteriores, referir a evolução.",
-    "Referir uma vez que os valores são acumulados desde o início do ano até à data de referência."
+    {
+      "texto": "Escrever para cidadãos e eleitos locais: frases curtas, sem siglas e sem códigos; explicar cada termo técnico na primeira vez (por exemplo, dotações: o que o orçamento permite gastar no ano).",
+      "requer": []
+    },
+    {
+      "texto": "Começar pela mensagem principal: como avançaram a receita e a despesa face ao tempo decorrido do ano, usando as LEITURAS.",
+      "requer": [
+        "ritmo_receita",
+        "ritmo_despesa"
+      ]
+    },
+    {
+      "texto": "Explicar o saldo: quanto vem do ano anterior e quanto resulta do próprio período (saldo do período).",
+      "requer": [
+        "saldo_periodo",
+        "saldo_anterior"
+      ]
+    },
+    {
+      "texto": "Dizer de onde vem a receita (transferências e receitas próprias) e em que se aplica a despesa, pelo que ela permite fazer (para_que_serve), começando pelos agrupamentos com mais peso.",
+      "requer": [
+        "peso_transferencias",
+        "despesa_paga_capitulo"
+      ]
+    },
+    {
+      "texto": "Referir o investimento (despesa de capital) e, se existirem, os compromissos assumidos, as obrigações por pagar e as disponibilidades de tesouraria.",
+      "requer": [
+        "execucao_investimento",
+        "compromissos_assumidos",
+        "obrigacoes_por_pagar",
+        "disponibilidades"
+      ]
+    },
+    {
+      "texto": "Se houver comparação com o mesmo período do ano anterior ou com relatórios anteriores, referir a evolução.",
+      "requer": [
+        "variacao_receita_corrente",
+        "variacao_despesa_corrente",
+        "comparacao"
+      ]
+    },
+    {
+      "texto": "Referir uma vez que os valores são acumulados desde o início do ano até à data de referência.",
+      "requer": []
+    }
   ],
   "cuidados": [
     "O saldo de execução não é lucro nem excedente de gestão.",
@@ -611,5 +663,18 @@
         "01"
       ]
     }
-  ]
+  ],
+  "finalidades": {
+    "01": "as pessoas que asseguram os serviços prestados à população",
+    "02": "o funcionamento dos serviços, a manutenção e a limpeza do espaço público",
+    "03": "os encargos de empréstimos e outros encargos financeiros",
+    "04": "os apoios a famílias, associações e instituições da comunidade",
+    "05": "subsídios",
+    "06": "outras despesas de funcionamento",
+    "07": "o investimento em obras, equipamentos e espaço público",
+    "08": "os apoios ao investimento de outras entidades",
+    "09": "aplicações financeiras",
+    "10": "a amortização de empréstimos",
+    "11": "outras despesas de capital"
+  }
 }
