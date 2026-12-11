@@ -142,10 +142,12 @@ def pedir_json(operacao, versao, pedido, modelo_saida):
         uso = {'modelo': m, 'tokens_entrada': corpo.get('prompt_eval_count'), 'tokens_saida': corpo.get('eval_count'),
                'segundos': round((corpo.get('total_duration') or 0) / 1e9, 1),
                'contexto': opcoes.get('num_ctx'), 'limite_saida': opcoes.get('num_predict')}
-        # O Ollama corta, sem avisar, o início de um pedido acima de contexto − 2 × resposta (medido no 0.40.21);
-        # um pedido que chegou a esse limite perdeu as instruções e não fica em cache.
-        uso['cortado'] = bool(uso['tokens_entrada'] and uso['contexto'] and uso['limite_saida']) and \
-            uso['tokens_entrada'] >= uso['contexto'] - 2 * uso['limite_saida'] - 16
+        # Sem avisar, o Ollama (medido no 0.40.21) guarda só cerca de metade do contexto quando o pedido não
+        # cabe (8194 tokens com num_ctx 16384: perde-se o início, onde estão as instruções), e descarta parte
+        # do pedido durante a resposta quando pedido + resposta excedem o contexto. Em ambos os casos a
+        # resposta não é de confiança e não fica em cache.
+        e, c, s = uso['tokens_entrada'], uso['contexto'], uso['limite_saida']
+        uso['cortado'] = bool(e and c and s) and (e + s > c or abs(e - (c // 2 + 2)) <= 2)
         if uso['cortado']:
             return objeto, {**uso, 'nova': True}
         try:

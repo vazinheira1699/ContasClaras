@@ -1014,10 +1014,18 @@ Resultado do testar-modelo-local.cmd (qwen3:14b, contexto 16384, 84% na placa): 
 
 ## Segundo teste com o modelo real — 11 de dezembro de 2026
 
-Com a cache do contexto em 8 bits (configurar-ollama.cmd) o qwen3:14b ficou 100% na placa e o tempo baixou de 643 s para 20 a 72 s por documento (o primeiro inclui o carregamento do modelo). Excel perfeito (8/8 valores, 4/4 contas); nos PDF, tipo certo mas valores errados (6/21 principais, 10/56 capítulos, 0/12 contas). O detalhe guardado mostrou a causa: todos os pedidos de extração dos PDF ficaram em 8194 tokens. O Ollama 0.40.21 corta sem avisar o início de um pedido acima de contexto − 2 × resposta (16384 − 2 × 4096); a identificação, com resposta de 1024, passou com 8476. O corte levou as instruções e as regras, e o modelo leu os quadros sem saber o que procurar.
+Com a cache do contexto em 8 bits (configurar-ollama.cmd) o qwen3:14b ficou 100% na placa e o tempo baixou de 643 s para 20 a 72 s por documento (o primeiro inclui o carregamento do modelo). Excel perfeito (8/8 valores, 4/4 contas); nos PDF, tipo certo mas valores errados (6/21 principais, 10/56 capítulos, 0/12 contas). O detalhe guardado mostrou a causa: todos os pedidos de extração dos PDF ficaram em 8194 tokens. Os pedidos tinham mais de 16384 tokens (o qwen lê os algarismos um a um) e o Ollama 0.40.21, sem avisar, guardou só metade do contexto (o fim do pedido). O corte levou as instruções e as regras, e o modelo leu os quadros sem saber o que procurar.
 
-- Pedidos dimensionados para contexto − 2 × resposta; resposta da extração em 3072 tokens (listas até 17 linhas, excertos da IA até 120 caracteres); contexto mínimo 12288.
+- Resposta da extração em 3072 tokens (listas até 17 linhas, excertos da IA até 120 caracteres); contexto mínimo 12288.
 - ia_local.py marca o pedido que chegou ao limite (cortado) e não o guarda em cache; a identificação e a extração repetem com metade do texto e, se ainda assim não couber, a leitura termina com erro.
 - PDF com camada de texto: os quadros vão para a IA em tabela, com o cabeçalho de cada coluna (PyMuPDF find_tables); fora dos quadros só seguem as linhas com letras (saem os eixos dos gráficos). A conferência continua sobre o texto lido.
 - Numa lista, a mesma linha do documento só conta uma vez (alerta «Linhas repetidas»).
 - Fichas de execução orçamental e orçamento inicial: descrições mais precisas (total sem saldo, coluna das dotações e da despesa paga, só linhas de capítulo nas listas).
+
+## Terceiro teste: todos os valores certos — 11 de dezembro de 2026
+
+qwen3:14b, 100% na placa: 5/5 tipos, 29/29 valores principais, 56/56 capítulos, 16/16 contas, nenhum valor recusado; 94 a 148 s por documento nos PDF e 19 s no Excel. Os primeiros pedidos de extração tinham 13 300 a 14 900 tokens (pedido + resposta acima do contexto) e repetiram com metade do texto; comparadas as duas respostas, a maior acertou os valores principais mas perdeu capítulos (9 a 12 de 14), a menor (7 500 a 8 000 tokens) acertou tudo.
+
+- A regra «contexto − 2 × resposta» deduzida no segundo teste estava errada (coincidiu com metade do contexto). Regra correta: o pedido mais a resposta têm de caber no contexto; se o pedido não couber, o Ollama guarda só metade. ia_local.py marca como cortado o pedido em que pedido + resposta excedem o contexto ou que ficou em metade do contexto.
+- Texto do documento na extração limitado a 10 000 caracteres (cerca de 1,4 caracteres por token nos quadros), o tamanho que acertou tudo; evita a segunda tentativa e baixa o tempo.
+- Alerta de páginas não enviadas reescrito: sugere acrescentar na revisão o valor em falta.

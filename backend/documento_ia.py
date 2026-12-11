@@ -209,13 +209,12 @@ SISTEMA_IDENTIFICACAO = (
 
 
 def limite_entrada(saida):
-    """Tokens de pedido que o Ollama aceita sem cortar o início (onde estão as instruções).
+    """Tokens de pedido que deixam espaço para a resposta inteira dentro do contexto.
 
-    Medido com o Ollama 0.40.21: com num_ctx 16384 e num_predict 4096, os pedidos maiores
-    ficaram cortados em 8194 tokens (contexto − 2 × resposta), enquanto com num_predict 1024
-    passou um pedido de 8476. Acima do limite o Ollama descarta o início do pedido sem avisar.
+    Se o pedido não couber, o Ollama descarta o início (onde estão as instruções) sem avisar;
+    ver ia_local.pedir_json.
     """
-    return ia_local.contexto() - 2 * saida
+    return ia_local.contexto() - saida - 500
 
 
 def cortado(uso):
@@ -224,8 +223,12 @@ def cortado(uso):
 
 
 def limite_indice(fator=1.0):
-    """Caracteres do índice que cabem no pedido de identificação (texto com letras: cerca de 3 por token)."""
-    return int(min(LIMITE_INDICE, (limite_entrada(SAIDA_IDENTIFICACAO) - 1500) * 3) * fator)
+    """Caracteres do índice que cabem no pedido de identificação.
+
+    Medido com o qwen3: cerca de 3 caracteres por token num índice de PDF e 1,8 num de Excel
+    (só números); usa-se 1,8.
+    """
+    return int(min(LIMITE_INDICE, (limite_entrada(SAIDA_IDENTIFICACAO) - 1500) * 1.8) * fator)
 
 
 def indice(doc, fator=1.0):
@@ -371,12 +374,20 @@ SISTEMA_EXTRACAO_GENERICA = (
     'use soma(grupo) para somar uma lista. observacoes: até 3 dúvidas reais.\n' + SISTEMA_COMUM)
 
 
-def orcamento_caracteres():
-    """Texto do documento que cabe num pedido, deixando espaço para as instruções (cerca de 2000 tokens).
+TEXTO_EXTRACAO_MAX = 10000
 
-    Quadros com muitos números gastam cerca de um token por 2 a 3 caracteres; usa-se 2,5.
+
+def orcamento_caracteres():
+    """Texto do documento enviado na extração.
+
+    Medido com o qwen3:14b (11/12/2026) nos documentos de teste: os quadros gastam cerca de
+    1,4 caracteres por token (o qwen lê os algarismos um a um). Com cerca de 9 500 caracteres
+    do documento (pedidos de 7 500 a 8 000 tokens) os valores e as listas saíram todos certos;
+    com o dobro (13 000 a 15 000 tokens) os valores principais também, mas perderam-se
+    capítulos das listas e a resposta ficou mais lenta. Daí o teto de 10 000 caracteres,
+    além do limite do contexto (instruções e regras: cerca de 2 200 tokens).
     """
-    return max(3000, int((limite_entrada(SAIDA_EXTRACAO) - 2600) * 2.5))
+    return max(3000, min(TEXTO_EXTRACAO_MAX, int((limite_entrada(SAIDA_EXTRACAO) - 2200) * 1.4)))
 
 
 def _numeros_na_pagina(p):
@@ -597,9 +608,9 @@ def etapas(conteudo, nome, entidade, data):
                                'O índice do documento ocupou o contexto todo da IA local; parte das instruções pode ter ficado de fora. '
                                'Confirme o tipo, a entidade e o período, ou aumente CONTASCLARAS_OLLAMA_CONTEXTO se o computador o permitir.'))
     if omitidas:
-        alertas.append(_alerta('paginas_omitidas', 'Documento extenso',
-                               f'Por limite de contexto do modelo, não foram enviadas à IA as páginas/folhas {", ".join(map(str, omitidas))}. '
-                               'Aumente CONTASCLARAS_OLLAMA_CONTEXTO se o computador o permitir.'))
+        alertas.append(_alerta('paginas_omitidas', 'Páginas não enviadas à IA',
+                               f'Para caber no limite do modelo, a IA leu as primeiras páginas indicadas e não as páginas/folhas '
+                               f'{", ".join(map(str, omitidas))}. Se faltar algum valor, acrescente-o na revisão.'))
     for i, o in enumerate(list(ident.observacoes) + list(extraido.observacoes)):
         alertas.append(_alerta(f'nota_ia_{i}', 'Nota da IA local', o[:300]))
     if regra.id == 'generico':

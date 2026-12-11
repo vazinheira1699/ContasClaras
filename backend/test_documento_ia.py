@@ -188,8 +188,8 @@ class TestContexto(Base):
         self.assertEqual(identificacao['options']['num_ctx'], 12288)
         for pedido in (identificacao, extracao):
             caracteres = sum(len(m['content']) for m in pedido['messages'])
-            # o Ollama corta acima de contexto − 2 × resposta; 3 caracteres por token é uma estimativa prudente
-            self.assertLess(caracteres / 3, 12288 - 2 * pedido['options']['num_predict'])
+            # pedido + resposta dentro do contexto, com 1,8 caracteres por token (quadros: cerca de 1,4 só no texto do documento)
+            self.assertLess(caracteres / 1.8, 12288 - pedido['options']['num_predict'])
         self.assertIn('valores', a)
 
     def test_pedido_cortado_pelo_ollama_repete_com_menos_paginas(self):
@@ -197,8 +197,8 @@ class TestContexto(Base):
         def corta_a_primeira(pedido):
             resposta = simulado(pedido)
             if pedido['messages'][0]['content'].startswith('Extraia') and not vezes:
-                vezes.append(1)  # como o Ollama: o pedido chega ao limite e perde o início
-                resposta['prompt_eval_count'] = pedido['options']['num_ctx'] - 2 * pedido['options']['num_predict'] + 2
+                vezes.append(1)  # como o Ollama quando o pedido não cabe: guarda só metade do contexto
+                resposta['prompt_eval_count'] = pedido['options']['num_ctx'] // 2 + 2
             return resposta
         with patch.object(ia_local, '_enviar', corta_a_primeira):
             eventos = self.ler(EXECUCAO)
