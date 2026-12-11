@@ -13,8 +13,10 @@ Campos de cada ficheiro:
   (vazio = em vigor). Só entram na leitura as entradas em vigor na data em que o
   documento é submetido.
 - `valores` — valores a extrair (`id` em minúsculas com `_`), com `obrigatorio` e, opcionalmente, `designacao`:
-  palavras que têm de constar da linha do documento onde está o valor (por exemplo `["receita", "corrente"]`).
-  Um valor facultativo sem essas palavras não é usado; um obrigatório fica por corrigir.
+  palavras que têm de constar imediatamente antes do número no documento (entre as últimas 8 palavras; por
+  exemplo `["receita", "corrente"]`). Um valor facultativo sem elas não é usado; um obrigatório fica por corrigir.
+  Quando uma conta das `verificacoes` não coincide, a aplicação procura no documento, numa linha com a
+  designação, o número que a faria coincidir, e troca o valor se a hipótese for clara (com aviso na revisão).
 - `grupos` — listas de valores (por exemplo, um por capítulo); cada valor do grupo
   tem um `id` próprio e o campo `grupo`.
 - `verificacoes` — contas com `=`: termos com `+`/`-`, ids de valores e `soma(grupo)`.

@@ -29,7 +29,7 @@ import ia_local
 import regras_base
 import pymupdf
 
-from ancoragem import LETRAS, LINHA_DE_DADOS, Localizador, _palavras
+from ancoragem import LETRAS, LINHA_DE_DADOS, Localizador, designacao_antes
 from execucao import normalizar
 
 VERSAO = 'documento-ia-v3'
@@ -431,8 +431,11 @@ def extrair(doc, ident, regra, data, fator=1.0):
 
 # ------------------------------------------------------------------ conferência
 
-def _valor_doc(v, origem, localizador):
-    """Valor no formato da revisão, procurado no documento pelo código (ancoragem.Localizador)."""
+def _valor_doc(v, origem, localizador, info=None):
+    """Valor no formato da revisão, procurado no documento pelo código (ancoragem.Localizador).
+
+    info, se for um dicionário, recebe o texto antes do número na linha do documento ('antes').
+    """
     pagina = v['pagina'] if isinstance(v['pagina'], int) else 0
     item = {'id': v['id'], 'rotulo': v['rotulo'].strip()[:160] or v['id'], 'valor': str(v['valor']).strip()[:30],
             'unidade': v.get('unidade', '').strip()[:10], 'grupo': v.get('grupo', '').strip()[:64],
@@ -443,13 +446,11 @@ def _valor_doc(v, origem, localizador):
         item['valor'] = formatar(r['valor'], r['casas'] if item['unidade'] in ('%', 'n.º') else max(2, r['casas']))
         item['fonte'] = {'pagina': r['pagina'], 'titulo': localizador.titulos.get(r['pagina'], f'Página {r["pagina"]}'), 'excerto': r['excerto']}
         item['aviso'] = r['aviso']
+        if info is not None:
+            info['antes'] = r['antes']
     except (ValueError, InvalidOperation) as e:
         item['estado'], item['erro'] = 'por_corrigir', str(e)[:300]
     return item
-
-
-def tem_designacao(excerto, palavras):
-    return {w for p in palavras for w in _palavras(p)} <= _palavras(excerto)
 
 
 def valores_da_ia(itens, localizador):
@@ -468,8 +469,9 @@ def valores_da_ia(itens, localizador):
             n += 1
             i = f'{base}_{n}'[:64]
         contagem[i] = 1
-        item = _valor_doc({**v, 'id': i, 'grupo': id_valido(v['grupo'], 'grupo') if v['grupo'].strip() else ''}, 'ia', localizador)
-        if item['estado'] == 'conferido' and v.get('designacao') and not tem_designacao(item['fonte']['excerto'], v['designacao']):
+        info = {}
+        item = _valor_doc({**v, 'id': i, 'grupo': id_valido(v['grupo'], 'grupo') if v['grupo'].strip() else ''}, 'ia', localizador, info)
+        if item['estado'] == 'conferido' and v.get('designacao') and not designacao_antes(info.get('antes', ''), v['designacao']):
             if not v.get('obrigatorio'):
                 sem_designacao.append(item['rotulo'])
                 continue
@@ -483,6 +485,63 @@ def valores_da_ia(itens, localizador):
             vistos.add(chave)
         valores.append(item)
     return valores, repetidos, sem_designacao
+
+
+def _valor_que_fecha(formula, por_id, grupos, vid):
+    """Valor de vid que faz coincidir uma conta linear (somas e subtrações), ou None."""
+    def diferenca(x):
+        r = formulas.verificar(formula, {**por_id, vid: x}, grupos)
+        return r.get('diferenca') if r['estado'] in ('coincide', 'difere') else None
+    atual = por_id[vid]
+    d0, d1 = diferenca(atual), diferenca(atual + 1)
+    if d0 is None or d1 is None or d1 == d0:
+        return None
+    x = (atual - d0 / (d1 - d0)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    return x if diferenca(x) == 0 else None
+
+
+def reconciliar(valores, regra, localizador):
+    """Corrige um valor que impede uma conta das regras de coincidir, quando a correção é clara.
+
+    Para cada conta que não coincide, calcula, para cada valor com designação nas regras,
+    o número que a faria coincidir e procura-o no documento numa linha com essa designação.
+    Se houver mais de uma hipótese, prefere a que está na página com mais valores da mesma
+    conta (o mesmo quadro) e a que substitui um zero; se ainda assim empatarem, não corrige.
+    O valor corrigido fica com aviso e é confirmado na revisão como os outros.
+    Devolve as correções feitas.
+    """
+    com_designacao = {r.id: r for r in regra.valores if r.designacao}
+    itens = {v['id']: v for v in valores if v['estado'] == 'conferido' and not v['grupo']}
+    correcoes = []
+    for conta in regra.verificacoes:
+        por_id, grupos = numeros(valores)
+        if formulas.verificar(conta.formula, por_id, grupos)['estado'] != 'difere':
+            continue
+        ids, _ = formulas.ids_da_formula(conta.formula)
+        propostas = []
+        for vid in sorted(set(ids) & set(com_designacao) & set(itens)):
+            x = _valor_que_fecha(conta.formula, por_id, grupos, vid)
+            if x is None:
+                continue
+            outros = {por_id[i] for i in ids if i != vid and i in por_id}
+            for pg, o in localizador.ocorrencias(x):
+                if designacao_antes(o['antes'], com_designacao[vid].designacao):
+                    juntos = len(outros & {oc['valor'] for oc in localizador.paginas[pg]})
+                    propostas.append((juntos + (2 if por_id[vid] == 0 else 0), vid, x, pg, o))
+        if not propostas:
+            continue
+        melhor = max(p[0] for p in propostas)
+        escolhidas = {(p[1], p[2]) for p in propostas if p[0] == melhor}
+        if len(escolhidas) != 1:
+            continue
+        _, vid, x, pg, o = next(p for p in propostas if p[0] == melhor)
+        item, anterior = itens[vid], dict(itens[vid]['fonte'], valor=itens[vid]['valor'])
+        item['valor'] = formatar(x, max(2, o['casas']))
+        item['fonte'] = {'pagina': pg, 'titulo': localizador.titulos.get(pg, f'Página {pg}'), 'excerto': o['excerto']}
+        item['aviso'] = (f'Corrigido pela aplicação: a IA indicou {anterior["valor"]} (página {anterior["pagina"]}: «{anterior["excerto"][:80]}»); '
+                         f'este valor, que consta do documento, faz coincidir a conta «{conta.descricao}». Confirme.')
+        correcoes.append(f'{item["rotulo"]}: {anterior["valor"]} → {item["valor"]}')
+    return correcoes
 
 
 def numeros(valores):
@@ -614,8 +673,13 @@ def etapas(conteudo, nome, entidade, data):
     titulos = {p['pagina']: p['titulo'] for p in doc['paginas']}
     localizador = Localizador(doc)
     valores, repetidos, sem_designacao = valores_da_ia(itens_extraidos(extraido, regra), localizador)
+    correcoes = reconciliar(valores, regra, localizador)
     verificacoes, indicadores = calcular_contas(valores, regra, [v.model_dump() for v in extraido.verificacoes])
     alertas = [_alerta(f'identificacao_{i}', 'Identificação por confirmar', t) for i, t in enumerate(avisos_identificacao(ident, doc))]
+    if correcoes:
+        alertas.append(_alerta('valores_corrigidos', 'Valores corrigidos pela aplicação',
+                               'Para as contas das regras coincidirem, a aplicação trocou por valores do próprio documento: '
+                               + '; '.join(correcoes) + '. Confirme-os na tabela.'))
     if sem_designacao:
         alertas.append(_alerta('valores_sem_designacao', 'Valores não usados',
                                'A IA local indicou valores para ' + ', '.join(f'«{r}»' for r in sem_designacao)

@@ -208,6 +208,25 @@ class TestContexto(Base):
         self.assertEqual(len(os.listdir(self.cache.name)), 2)  # a resposta cortada não ficou em cache
 
 
+class TestReconciliacao(Base):
+    def test_saldo_anterior_da_rubrica_16_corrigido_pela_conta(self):
+        nome = 'RF 2024 31032024.pdf'
+        if not (PASTA / nome).exists():
+            self.skipTest('Documento de teste indisponível')
+        def rubrica_16(conteudo):  # o que o qwen3:14b fez com este relatório
+            v = next(v for v in conteudo['valores'] if v['id'] == 'saldo_anterior')
+            v.update(valor='0,00', pagina=2, excerto='1600000000 Saldo da Gerência Anterior na posse 0,00 0,00 0,00 100%')
+            return conteudo
+        self.sim.ajuste = rubrica_16
+        a = self.ler(nome)[-1]['analise']
+        saldo = next(v for v in a['valores'] if v['id'] == 'saldo_anterior')
+        self.assertEqual((saldo['valor'], saldo['fonte']['pagina']), ('639 959,10', 5))
+        self.assertIn('Corrigido pela aplicação: a IA indicou 0,00', saldo['aviso'])
+        self.assertEqual([v['estado'] for v in a['verificacoes']], ['coincide'] * 3)
+        self.assertIn('valores_corrigidos', [x['codigo'] for x in a['alertas']])
+        self.assertTrue(a['preparado'], a['pendencias'])
+
+
 class TestModeloPequeno(Base):
     """Respostas como as de um modelo pequeno: outro formato numérico, excerto escrito por ele e página errada."""
 
@@ -261,16 +280,20 @@ class TestAncoragem(unittest.TestCase):
     def test_designacao_dos_valores(self):
         from documento_ia import valores_da_ia
         L = __import__('ancoragem').Localizador({'formato': 'pdf', 'paginas': [{'pagina': 3, 'titulo': 'Página 3', 'texto':
-            'Transferências correntes, com o montante de 334 904,34 euros\nDespesa total executada 224 920,18 euros\nSaldo Ano Anterior (1)\n639 959,10'}]})
-        itens = [{'id': 'receita_corrente_cobrada', 'rotulo': 'Receita corrente cobrada', 'valor': '334 904,34', 'unidade': 'EUR', 'grupo': '',
-                  'pagina': 3, 'excerto': '', 'designacao': ['receita', 'corrente'], 'obrigatorio': False},
-                 {'id': 'despesa_corrente_paga', 'rotulo': 'Despesa corrente paga', 'valor': '224 920,18', 'unidade': 'EUR', 'grupo': '',
-                  'pagina': 3, 'excerto': '', 'designacao': ['despesa', 'corrente'], 'obrigatorio': True},
-                 {'id': 'saldo_anterior', 'rotulo': 'Saldo da gerência anterior', 'valor': '639 959,10', 'unidade': 'EUR', 'grupo': '',
-                  'pagina': 3, 'excerto': '', 'designacao': ['saldo', 'anterior'], 'obrigatorio': True}]
-        valores, repetidos, sem = valores_da_ia(itens, L)
+            'No que se refere às receitas correntes, o capítulo das receitas mais representativo foi o das Transferências correntes, '
+            'com o montante de 334 904,34 euros\nDespesa total executada 224 920,18 euros\nSaldo Ano Anterior (1)\n639 959,10\n'
+            'Receitas correntes 1 500 000,00 733 659,01'}]})
+        def item(i, rotulo, valor, palavras, obrigatorio):
+            return {'id': i, 'rotulo': rotulo, 'valor': valor, 'unidade': 'EUR', 'grupo': '', 'pagina': 3, 'excerto': '',
+                    'designacao': palavras, 'obrigatorio': obrigatorio}
+        valores, repetidos, sem = valores_da_ia([
+            item('receita_corrente_cobrada', 'Receita corrente cobrada', '334 904,34', ['receita', 'corrente'], False),  # frase: capítulo junto do número
+            item('despesa_corrente_paga', 'Despesa corrente paga', '224 920,18', ['despesa', 'corrente'], True),
+            item('saldo_anterior', 'Saldo da gerência anterior', '639 959,10', ['saldo', 'anterior'], True),
+            item('receita_corrente_prevista', 'Receita corrente prevista', '1 500 000,00', ['receita', 'corrente'], False)], L)
         self.assertEqual(sem, ['Receita corrente cobrada'])  # facultativo: não é usado
-        self.assertEqual([(v['id'], v['estado']) for v in valores], [('despesa_corrente_paga', 'por_corrigir'), ('saldo_anterior', 'conferido')])
+        self.assertEqual([(v['id'], v['estado']) for v in valores],
+                         [('despesa_corrente_paga', 'por_corrigir'), ('saldo_anterior', 'conferido'), ('receita_corrente_prevista', 'conferido')])
 
     def test_valores_recusados(self):
         with self.assertRaisesRegex(ValueError, 'não consta'):

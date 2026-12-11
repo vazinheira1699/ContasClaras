@@ -71,7 +71,10 @@ class OllamaSimulado:
             nome = re.match(r'Ficheiro: (.+)', utilizador)[1].strip()
             conteudo = self.identificacao(nome)
         elif sistema.startswith('Extraia'):
-            conteudo = adaptar(self.descuidar(self.extracao(utilizador, sistema)), pedido['format'])
+            conteudo = self.descuidar(self.extracao(utilizador, sistema))
+            if getattr(self, 'ajuste', None):
+                conteudo = self.ajuste(conteudo)  # nos testes: trocar um valor como faria o modelo real
+            conteudo = adaptar(conteudo, pedido['format'])
         else:
             f = json.loads(utilizador.split('\n', 1)[1])
             numeros = [v['montante'] for v in f['valores']][:2]

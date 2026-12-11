@@ -66,7 +66,8 @@
       "id": "saldo_anterior",
       "rotulo": "Saldo da gerência anterior",
       "descricao": "Saldo transitado do ano anterior. Use o quadro do resultado da execução (por exemplo, a linha «Saldo Ano Anterior (1)» do quadro «Execução Orçamental»). A rubrica 16 do quadro da receita só serve se tiver valor; se estiver a zero, o saldo está no quadro do resultado.",
-      "obrigatorio": true
+      "obrigatorio": true,
+      "designacao": ["saldo", "anterior"]
     },
     {
       "id": "despesa_dotacoes",
@@ -84,7 +85,8 @@
       "id": "saldo_execucao",
       "rotulo": "Saldo de execução orçamental",
       "descricao": "Saldo apresentado pelo documento (saldo anterior + receita cobrada − despesa paga). Só se o documento o apresentar; não calcule.",
-      "obrigatorio": true
+      "obrigatorio": true,
+      "designacao": ["saldo"]
     },
     {
       "id": "receita_corrente_cobrada",

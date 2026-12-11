@@ -98,9 +98,10 @@ def _ocorrencias_pdf(texto):
         if b2 < b:
             k = norm.rfind(' ', fim, b2)
             b2 = k if k >= 0 else fim
-        excerto, janela = ' '.join(norm[a2:b2].split()), ' '.join(norm[a:b].split())
+        excerto, janela, antes = ' '.join(norm[a2:b2].split()), ' '.join(norm[a:b].split()), ' '.join(norm[a:ini].split())
         for valor, casas, inteiro in _leituras(m):
-            res.append({'valor': valor, 'casas': casas, 'inteiro': inteiro, 'excerto': excerto, 'janela': janela, 'posicao': ini})
+            res.append({'valor': valor, 'casas': casas, 'inteiro': inteiro, 'excerto': excerto, 'janela': janela,
+                        'antes': antes, 'posicao': ini})
     return res
 
 
@@ -130,7 +131,7 @@ def _ocorrencias_excel(p):
                 partes.pop(0)
             excerto = ' · '.join(partes)
             res.append({'valor': _decimal(m['sinal'], m['num']), 'casas': _casas(m['num']), 'inteiro': True,
-                        'excerto': excerto, 'janela': excerto, 'endereco': c[1] + c[2], 'posicao': n})
+                        'excerto': excerto, 'janela': excerto, 'antes': excerto.rsplit(' = ', 1)[0], 'endereco': c[1] + c[2], 'posicao': n})
     return res
 
 
@@ -181,4 +182,20 @@ class Localizador:
         empatados = {(p, x['excerto']) for p, x in achados if nota((p, x))[:2] == nota(melhor)[:2]}
         if len(empatados) > 1 and nota(melhor)[1] == 0:  # sem designação que distinga as linhas
             avisos.append(f'O valor aparece em {len({(p, x["excerto"]) for p, x in achados})} sítios; confirme que o excerto é a linha certa.')
-        return {'valor': alvo, 'casas': o['casas'], 'pagina': pg, 'excerto': o['excerto'], 'aviso': ' '.join(avisos) or None}
+        return {'valor': alvo, 'casas': o['casas'], 'pagina': pg, 'excerto': o['excerto'], 'antes': o['antes'],
+                'aviso': ' '.join(avisos) or None}
+
+    def ocorrencias(self, valor):
+        """Todas as ocorrências de um número (Decimal) no documento, como (página, ocorrência)."""
+        return [(pg, o) for pg in sorted(self.paginas) for o in self.paginas[pg] if o['valor'] == valor]
+
+
+def designacao_antes(antes, palavras, alcance=8):
+    """As palavras da designação estão entre as últimas palavras antes do número?
+
+    Num quadro, a designação vem imediatamente antes dos números da linha; numa frase
+    («as receitas correntes… o capítulo das Transferências correntes, com 334 904,34»)
+    a designação certa tem de estar junto do número, não apenas na mesma frase.
+    """
+    perto = _palavras(' '.join(re.findall(r'[A-Za-zÀ-ÿ]{3,}', str(antes))[-alcance:]))
+    return {w for p in palavras for w in _palavras(p)} <= perto
