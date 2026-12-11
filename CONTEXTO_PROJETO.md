@@ -1011,3 +1011,13 @@ Resultado do testar-modelo-local.cmd (qwen3:14b, contexto 16384, 84% na placa): 
 - avaliar_modelo_local.py: guarda em backend/avaliacao-respostas, por modelo e documento, os pedidos (tokens, tempo), as respostas do modelo, os valores e os recusados.
 - Retiradas da apresentação as frases sobre a IA (diapositivo de fontes e notas das contas), como decidido antes.
 - PC do utilizador: RTX 5070 (12 GB). O qwen3.8:27b não cabe (50% na placa); o qwen3:14b a 16384 tokens ficou a 84%. Recomendado: cache do contexto em 8 bits no Ollama (configurar-ollama.cmd, fora do repositório) ou contexto 12288. O índice da identificação e o texto da extração passam a depender do contexto configurado, para os pedidos caberem sempre.
+
+## Segundo teste com o modelo real — 11 de dezembro de 2026
+
+Com a cache do contexto em 8 bits (configurar-ollama.cmd) o qwen3:14b ficou 100% na placa e o tempo baixou de 643 s para 20 a 72 s por documento (o primeiro inclui o carregamento do modelo). Excel perfeito (8/8 valores, 4/4 contas); nos PDF, tipo certo mas valores errados (6/21 principais, 10/56 capítulos, 0/12 contas). O detalhe guardado mostrou a causa: todos os pedidos de extração dos PDF ficaram em 8194 tokens. O Ollama 0.40.21 corta sem avisar o início de um pedido acima de contexto − 2 × resposta (16384 − 2 × 4096); a identificação, com resposta de 1024, passou com 8476. O corte levou as instruções e as regras, e o modelo leu os quadros sem saber o que procurar.
+
+- Pedidos dimensionados para contexto − 2 × resposta; resposta da extração em 3072 tokens (listas até 17 linhas, excertos da IA até 120 caracteres); contexto mínimo 12288.
+- ia_local.py marca o pedido que chegou ao limite (cortado) e não o guarda em cache; a identificação e a extração repetem com metade do texto e, se ainda assim não couber, a leitura termina com erro.
+- PDF com camada de texto: os quadros vão para a IA em tabela, com o cabeçalho de cada coluna (PyMuPDF find_tables); fora dos quadros só seguem as linhas com letras (saem os eixos dos gráficos). A conferência continua sobre o texto lido.
+- Numa lista, a mesma linha do documento só conta uma vez (alerta «Linhas repetidas»).
+- Fichas de execução orçamental e orçamento inicial: descrições mais precisas (total sem saldo, coluna das dotações e da despesa paga, só linhas de capítulo nas listas).

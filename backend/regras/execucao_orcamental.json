@@ -53,13 +53,13 @@
     {
       "id": "receita_prevista",
       "rotulo": "Receita prevista (sem saldo da gerência anterior)",
-      "descricao": "Previsões corrigidas da receita, excluindo o saldo da gerência anterior.",
+      "descricao": "Previsões corrigidas da receita, excluindo o saldo da gerência anterior (total sem saldo, coluna das previsões).",
       "obrigatorio": true
     },
     {
       "id": "receita_cobrada",
       "rotulo": "Receita cobrada (sem saldo da gerência anterior)",
-      "descricao": "Receita cobrada líquida acumulada até à data, excluindo o saldo da gerência anterior.",
+      "descricao": "Receita cobrada líquida acumulada até à data, excluindo o saldo da gerência anterior. Se o quadro tiver o total com e sem saldo, use o total sem saldo (por exemplo, a linha «Total das Receitas (-saldo)»), coluna da receita cobrada.",
       "obrigatorio": true
     },
     {
@@ -71,19 +71,19 @@
     {
       "id": "despesa_dotacoes",
       "rotulo": "Dotações corrigidas da despesa",
-      "descricao": "Dotações da despesa (orçamento corrigido).",
+      "descricao": "Total das dotações corrigidas da despesa: linha do total do quadro da despesa, coluna das dotações.",
       "obrigatorio": true
     },
     {
       "id": "despesa_paga",
       "rotulo": "Despesa paga",
-      "descricao": "Pagamentos acumulados até à data.",
+      "descricao": "Pagamentos acumulados até à data: linha do total do quadro da despesa, coluna da despesa paga.",
       "obrigatorio": true
     },
     {
       "id": "saldo_execucao",
       "rotulo": "Saldo de execução orçamental",
-      "descricao": "Saldo apresentado: saldo anterior + receita cobrada − despesa paga.",
+      "descricao": "Saldo apresentado pelo documento (saldo anterior + receita cobrada − despesa paga). Só se o documento o apresentar; não calcule.",
       "obrigatorio": true
     },
     {
@@ -103,12 +103,12 @@
     {
       "id": "receita_cobrada_capitulo",
       "rotulo": "Receita cobrada por capítulo",
-      "descricao": "Um valor por capítulo económico da receita (excluindo o capítulo 16, saldo da gerência anterior); o rótulo inclui o código e o nome do capítulo."
+      "descricao": "Um valor por capítulo económico da receita, coluna da receita cobrada: só as linhas de capítulo (por exemplo 05 ou 0500000000), não as rubricas de detalhe; excluindo o capítulo 16 (saldo da gerência anterior). O rótulo inclui o código e o nome do capítulo."
     },
     {
       "id": "despesa_paga_capitulo",
       "rotulo": "Despesa paga por capítulo",
-      "descricao": "Um valor por agrupamento económico da despesa; o rótulo inclui o código e o nome."
+      "descricao": "Um valor por agrupamento económico da despesa, coluna da despesa paga: só as linhas de agrupamento (por exemplo 01 ou 0100000000), não as rubricas de detalhe. O rótulo inclui o código e o nome."
     }
   ],
   "verificacoes": [

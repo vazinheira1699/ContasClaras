@@ -92,6 +92,7 @@ class OllamaSimulado:
     # ------------------------------------------------------------ identificação
     def identificacao(self, nome):
         vazio = {'pagina': 0, 'excerto': ''}
+        self.ultimo = nome  # a extração que se segue é deste documento
         if nome in self.generico:
             return self.generico[nome]['identificacao']
         if nome.lower().endswith('.xlsx'):
@@ -123,7 +124,9 @@ class OllamaSimulado:
                 return g['extracao']
         if '=== FOLHA' in utilizador:
             return self.extracao_excel(utilizador)
-        nome = next(n for n, v in self._analises.items() if v[0] != 'xlsx' and v[2] and self._e_deste(v, utilizador))
+        nome = getattr(self, 'ultimo', None)
+        if nome not in self._analises or self._analises[nome][0] == 'xlsx' or not self._analises[nome][2]:
+            nome = next(n for n, v in self._analises.items() if v[0] != 'xlsx' and v[2] and self._e_deste(v, utilizador))
         tipos, d, a = self._analises[nome]
         valores = []
         if tipos == ['execucao']:

@@ -76,7 +76,7 @@ def _detalhe_ollama(resposta):
 def contexto():
     """Tamanho do contexto pedido ao Ollama (tokens). Modelos e placas maiores aguentam mais."""
     try:
-        return max(8192, int(_obter('CONTASCLARAS_OLLAMA_CONTEXTO') or 16384))
+        return max(12288, int(_obter('CONTASCLARAS_OLLAMA_CONTEXTO') or 16384))  # abaixo disto a extração não cabe
     except ValueError:
         return 16384
 
@@ -142,6 +142,12 @@ def pedir_json(operacao, versao, pedido, modelo_saida):
         uso = {'modelo': m, 'tokens_entrada': corpo.get('prompt_eval_count'), 'tokens_saida': corpo.get('eval_count'),
                'segundos': round((corpo.get('total_duration') or 0) / 1e9, 1),
                'contexto': opcoes.get('num_ctx'), 'limite_saida': opcoes.get('num_predict')}
+        # O Ollama corta, sem avisar, o início de um pedido acima de contexto − 2 × resposta (medido no 0.40.21);
+        # um pedido que chegou a esse limite perdeu as instruções e não fica em cache.
+        uso['cortado'] = bool(uso['tokens_entrada'] and uso['contexto'] and uso['limite_saida']) and \
+            uso['tokens_entrada'] >= uso['contexto'] - 2 * uso['limite_saida'] - 16
+        if uso['cortado']:
+            return objeto, {**uso, 'nova': True}
         try:
             ficheiro.parent.mkdir(parents=True, exist_ok=True)
             temporario = ficheiro.with_suffix('.tmp')

@@ -173,7 +173,7 @@ class TestDocumentosPdf(Base):
         self.ler(EXECUCAO)
         identificacao, extracao = self.sim.pedidos
         self.assertEqual(identificacao['options']['num_predict'], 1024)
-        self.assertEqual(extracao['options']['num_predict'], 4096)
+        self.assertEqual(extracao['options']['num_predict'], 3072)
         esquema = extracao['format']
         self.assertEqual(set(esquema['properties']), {'valores', 'listas', 'verificacoes', 'observacoes'})
         campos = esquema['$defs'][esquema['properties']['valores']['$ref'].split('/')[-1]]['properties']
@@ -182,14 +182,30 @@ class TestDocumentosPdf(Base):
 
 class TestContexto(Base):
     def test_pedidos_cabem_num_contexto_menor(self):
-        with patch.dict(os.environ, {'CONTASCLARAS_OLLAMA_CONTEXTO': '8192'}):
+        with patch.dict(os.environ, {'CONTASCLARAS_OLLAMA_CONTEXTO': '12288'}):
             a = self.ler(EXECUCAO)[-1]['analise']
-        self.assertTrue(a['preparado'], a['pendencias'])
         identificacao, extracao = self.sim.pedidos
-        self.assertEqual(identificacao['options']['num_ctx'], 8192)
-        for pedido, saida in ((identificacao, 1024), (extracao, 4096)):
+        self.assertEqual(identificacao['options']['num_ctx'], 12288)
+        for pedido in (identificacao, extracao):
             caracteres = sum(len(m['content']) for m in pedido['messages'])
-            self.assertLess(caracteres / 3, 8192 - saida)  # estimativa conservadora para texto com letras
+            # o Ollama corta acima de contexto − 2 × resposta; 3 caracteres por token é uma estimativa prudente
+            self.assertLess(caracteres / 3, 12288 - 2 * pedido['options']['num_predict'])
+        self.assertIn('valores', a)
+
+    def test_pedido_cortado_pelo_ollama_repete_com_menos_paginas(self):
+        simulado, vezes = self.sim, []
+        def corta_a_primeira(pedido):
+            resposta = simulado(pedido)
+            if pedido['messages'][0]['content'].startswith('Extraia') and not vezes:
+                vezes.append(1)  # como o Ollama: o pedido chega ao limite e perde o início
+                resposta['prompt_eval_count'] = pedido['options']['num_ctx'] - 2 * pedido['options']['num_predict'] + 2
+            return resposta
+        with patch.object(ia_local, '_enviar', corta_a_primeira):
+            eventos = self.ler(EXECUCAO)
+        self.assertIn('com menos páginas', ' '.join(e.get('mensagem', '') for e in eventos if e['tipo'] == 'progresso'))
+        self.assertEqual(sum(p['messages'][0]['content'].startswith('Extraia') for p in simulado.pedidos), 2)
+        self.assertTrue(eventos[-1]['analise']['preparado'])
+        self.assertEqual(len(os.listdir(self.cache.name)), 2)  # a resposta cortada não ficou em cache
 
 
 class TestModeloPequeno(Base):

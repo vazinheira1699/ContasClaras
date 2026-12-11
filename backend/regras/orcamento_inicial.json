@@ -102,12 +102,12 @@
     {
       "id": "receita_prevista_capitulo",
       "rotulo": "Receita prevista por capítulo",
-      "descricao": "Um valor por capítulo económico da receita; o rótulo inclui o código e o nome."
+      "descricao": "Um valor por capítulo económico da receita, do quadro da receita: só as linhas de capítulo (por exemplo 05 ou 0500000000), não as rubricas de detalhe. O rótulo inclui o código e o nome."
     },
     {
       "id": "despesa_prevista_capitulo",
       "rotulo": "Despesa prevista por capítulo",
-      "descricao": "Um valor por agrupamento económico da despesa; o rótulo inclui o código e o nome."
+      "descricao": "Um valor por agrupamento económico da despesa, do quadro da despesa: só as linhas de agrupamento (por exemplo 01 ou 0100000000), não as rubricas de detalhe. O rótulo inclui o código e o nome."
     }
   ],
   "verificacoes": [
