@@ -3,7 +3,7 @@ import EstiloApresentacao from './EstiloApresentacao'
 import { estiloParaPedido } from './estiloApresentacaoProjeto'
 import {
   MAX_CARACTERES_PONTO, MAX_PONTOS, MAX_TITULO, analiseParaPedido, atualizarLinhas, haAlteracoes, lerDocumentoIA, linhasIniciais,
-  linhasParaRevisao, mensagemProgresso, novaLinha, pendenciasExportacao, textoInicial, unidadeTexto, usoTexto, intervalos } from './documentoIaProjeto'
+  linhasParaRevisao, mensagemProgresso, novaLinha, pendenciasExportacao, textoInicial, unidadeTexto, usoTexto, intervalos, SECOES_ANALISE, MAX_SECAO } from './documentoIaProjeto'
 
 const data = (iso) => iso ? iso.split('-').reverse().join('/') : ''
 
@@ -178,13 +178,16 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
         <p>A IA local escreve o texto só a partir dos valores confirmados, dos indicadores e das regras em vigor. Cada número do texto é comparado com esses valores.</p>
         {!texto && <button type="button" disabled={bloqueado || !analise.preparado || alteracoes} onClick={escreverAnalise}>{ocupado === 'analise' ? 'A IA local está a escrever…' : 'Escrever análise com a IA local'}</button>}
         {texto && <>
-          <label>Título do diapositivo<input maxLength={MAX_TITULO} disabled={bloqueado} value={texto.titulo} onChange={(e) => editarTexto({ titulo: e.target.value })} /></label>
+          <label>Mensagem principal (título do resumo)<input maxLength={MAX_TITULO} disabled={bloqueado} value={texto.titulo} onChange={(e) => editarTexto({ titulo: e.target.value })} /></label>
           <ol className="pontos-analise">{texto.pontos.map((p, i) => <li key={i}>
             <label>Ponto {i + 1}<textarea rows={3} maxLength={MAX_CARACTERES_PONTO} disabled={bloqueado} value={p}
               onChange={(e) => editarTexto({ pontos: texto.pontos.map((x, j) => j === i ? e.target.value : x) })} /></label>
             <button type="button" disabled={bloqueado || texto.pontos.length <= 1} onClick={() => editarTexto({ pontos: texto.pontos.filter((_, j) => j !== i) })}>Retirar ponto {i + 1}</button>
           </li>)}</ol>
           {texto.pontos.length < MAX_PONTOS && <button type="button" disabled={bloqueado} onClick={() => editarTexto({ pontos: [...texto.pontos, ''] })}>Acrescentar ponto</button>}
+          <div className="secoes-analise">{SECOES_ANALISE.map(([k, rotulo]) => <label key={k}>Comentário do diapositivo «{rotulo}» (vazio = sem comentário)
+            <textarea rows={3} maxLength={MAX_SECAO} disabled={bloqueado} value={texto.secoes?.[k] ?? ''}
+              onChange={(e) => editarTexto({ secoes: { ...texto.secoes, [k]: e.target.value } })} /></label>)}</div>
           {texto.comparacoes?.length > 0 && <p className="custo-ia">Comparado com leituras guardadas neste computador: {texto.comparacoes.map((c) => `${c.comparacao} (${c.data})`).join('; ')}.</p>}
           {texto.numeros_nao_conferidos.length > 0 && <p className="aviso" role="alert">Números que não constam dos valores confirmados: <strong>{texto.numeros_nao_conferidos.join(', ')}</strong>. Corrija o texto ou confirme que os verificou no documento.</p>}
           {(texto.numeros_nao_conferidos.length > 0 || texto.editado) && <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={texto.numeros_confirmados}

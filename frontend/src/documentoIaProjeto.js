@@ -130,8 +130,13 @@ export function usoTexto(uso) {
   return `IA local ${uso.modelo}: ${uso.chamadas} pedidos, ${String(uso.segundos).replace('.', ',')} s${guardado}.`
 }
 
+export const SECOES_ANALISE = [['receita', 'De onde vem a receita'], ['despesa', 'Em que se aplica a despesa'], ['execucao', 'Execução do orçamento'],
+  ['saldo', 'Saldo e tesouraria'], ['investimento', 'Investimento'], ['comparacao', 'Evolução'], ['conclusao', 'Em conclusão']]
+export const MAX_SECAO = 600
+
 export function textoInicial(resposta) {
-  return { titulo: resposta.titulo, pontos: [...resposta.pontos], numeros_nao_conferidos: resposta.numeros_nao_conferidos ?? [],
+  return { titulo: resposta.titulo, pontos: [...resposta.pontos], secoes: { ...(resposta.secoes ?? {}) }, comparacoes: resposta.comparacoes ?? [],
+    numeros_nao_conferidos: resposta.numeros_nao_conferidos ?? [],
     numeros_confirmados: false, editado: false, uso: resposta.uso ?? null }
 }
 
@@ -141,13 +146,15 @@ export function pendenciasAnalise(texto) {
   const pontos = texto.pontos.map((p) => p.trim()).filter(Boolean)
   if (!texto.titulo.trim() || texto.titulo.trim().length > MAX_TITULO) ps.push(`A análise precisa de um título (máximo ${MAX_TITULO} caracteres).`)
   if (!pontos.length || pontos.length > MAX_PONTOS || pontos.some((p) => p.length > MAX_CARACTERES_PONTO)) ps.push(`A análise tem de ter entre 1 e ${MAX_PONTOS} pontos com até ${MAX_CARACTERES_PONTO} caracteres cada.`)
+  if (Object.values(texto.secoes ?? {}).some((s) => (s ?? '').trim().length > MAX_SECAO)) ps.push(`Cada comentário da análise tem no máximo ${MAX_SECAO} caracteres.`)
   if (texto.numeros_nao_conferidos.length && !texto.numeros_confirmados) ps.push('Corrija ou confirme os números da análise que não constam dos valores confirmados.')
   return ps
 }
 
 export function analiseParaPedido(texto) {
   if (!texto) return null
-  return { titulo: texto.titulo.trim(), pontos: texto.pontos.map((p) => p.trim()).filter(Boolean), numeros_confirmados: texto.numeros_confirmados }
+  const secoes = Object.fromEntries(SECOES_ANALISE.map(([k]) => [k, (texto.secoes?.[k] ?? '').trim()]))
+  return { titulo: texto.titulo.trim(), pontos: texto.pontos.map((p) => p.trim()).filter(Boolean), secoes, numeros_confirmados: texto.numeros_confirmados }
 }
 
 export function pendenciasExportacao({ analise, alteracoes, confirmado, decisoes, texto }) {

@@ -280,3 +280,5 @@ progress { width: 100%; height: 10px; accent-color: var(--verde); }
 .analise-ia input:not([type=checkbox]), .analise-ia textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .pontos-analise { padding-left: 20px; }
 .pontos-analise li { margin-bottom: 10px; }
+.secoes-analise { display: grid; gap: 10px; margin: 14px 0; }
+.secoes-analise textarea { width: 100%; }

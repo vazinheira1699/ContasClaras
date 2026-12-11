@@ -39,7 +39,8 @@ test('pendências da exportação e da análise', () => {
   const ps = pendenciasExportacao({ analise, alteracoes: true, confirmado: false, decisoes: [], texto: textoInicial({ titulo: '', pontos: ['x'], numeros_nao_conferidos: ['12,5'] }) })
   assert.equal(ps.length, 6)
   assert.deepEqual(pendenciasExportacao({ analise: { ...analise, pendencias: [] }, alteracoes: false, confirmado: true, decisoes: ['verificacao_1'], texto: null }), [])
-  assert.deepEqual(analiseParaPedido({ titulo: ' T ', pontos: [' a ', ''], numeros_confirmados: true }), { titulo: 'T', pontos: ['a'], numeros_confirmados: true })
+  assert.deepEqual(analiseParaPedido({ titulo: ' T ', pontos: [' a ', ''], secoes: { receita: ' r ' }, numeros_confirmados: true }),
+    { titulo: 'T', pontos: ['a'], secoes: { receita: 'r', despesa: '', execucao: '', saldo: '', investimento: '', comparacao: '', conclusao: '' }, numeros_confirmados: true })
 })
 
 test('progresso e eventos da leitura', () => {

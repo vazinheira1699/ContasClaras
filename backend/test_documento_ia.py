@@ -140,7 +140,8 @@ class TestDocumentosPdf(Base):
         rev = self.revisao(a, assinatura=a['assinatura'])
         t = self.c.post('/documento-ia/analise', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(rev)}).json()
         self.assertEqual(t['numeros_nao_conferidos'], [])
-        exportar = {**rev, 'confirmado': False, 'analise': {'titulo': t['titulo'], 'pontos': t['pontos']}}
+        self.assertEqual(set(t['secoes']), {'receita', 'despesa', 'execucao', 'saldo', 'investimento', 'comparacao', 'conclusao'})
+        exportar = {**rev, 'confirmado': False, 'analise': {'titulo': t['titulo'], 'pontos': t['pontos'], 'secoes': t['secoes']}}
         r = self.c.post('/documento-ia/apresentacao', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(exportar)})
         self.assertEqual(r.status_code, 400)
         exportar['confirmado'] = True
@@ -153,8 +154,9 @@ class TestDocumentosPdf(Base):
         self.assertEqual(r.status_code, 200, r.text[:300])
         titulos = [next((s.text_frame.text for s in sl.shapes if s.has_text_frame and s.text_frame.text.strip()), '') for sl in Presentation(BytesIO(r.content)).slides]
         self.assertEqual(titulos[0], 'Informação da situação financeira')
-        for esperado in ('Valores principais', 'Leitura em números', 'Indicadores calculados', 'Receita e despesa por tipo', 'Receita por capítulo',
-                         'Despesa por agrupamento', 'Síntese dos valores', 'Contas conferidas', 'Fontes, regras e limites'):
+        for esperado in ('Síntese dos valores', 'De onde vem a receita', 'Em que se aplica a despesa', 'Execução do orçamento', 'Saldo e tesouraria',
+                         'Investimento', 'Em conclusão', 'Anexos', 'Valores principais', 'Indicadores calculados', 'Receita e despesa por tipo',
+                         'Receita por capítulo', 'Despesa por agrupamento', 'Contas conferidas', 'Fontes, regras e limites'):
             self.assertTrue(any(x.startswith(esperado) for x in titulos), (esperado, titulos))
         self.assertEqual(len(list(Path(self.historico.name).rglob('*.json'))), 1)  # leitura guardada no histórico
         exportar['assinatura'] = '0' * 64
@@ -308,7 +310,7 @@ class TestEssenciais(Base):
         rev = self.revisao(a, assinatura=a['assinatura'])
         self.c.post('/documento-ia/analise', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(rev)})
         sistema = self.sim.pedidos[-1]['messages'][0]['content']
-        self.assertIn('comece pelos PONTOS POSITIVOS', sistema)
+        self.assertIn('valorize os PONTOS POSITIVOS', sistema)
         self.assertNotIn('Se houver comparação com o mesmo período do ano anterior', sistema)  # sem esses dados, não se pede
 
 

@@ -93,7 +93,10 @@ class OllamaSimulado:
         else:
             f = json.loads(utilizador.split('\n', 1)[1])
             numeros = [v['montante'] for v in f['valores']][:2]
-            conteudo = {'titulo': 'Síntese dos valores', 'pontos': [f'Os valores referem-se a {f["periodo"]}.'] + [f'Valor confirmado: {n}.' for n in numeros]}
+            conteudo = {'titulo': 'Síntese dos valores', 'pontos': [f'Os valores referem-se a {f["periodo"]}.'] + [f'Valor confirmado: {n}.' for n in numeros],
+                        'secoes': {'receita': f'A receita cobrada foi de {numeros[0]}.' if numeros else '', 'despesa': 'A despesa assegura os serviços à população.',
+                                   'execucao': 'A execução acompanha o ano.', 'saldo': '', 'investimento': '', 'comparacao': '',
+                                   'conclusao': 'As contas mostram uma situação equilibrada.'}}
         return {'message': {'content': json.dumps(conteudo, ensure_ascii=False)}, 'done_reason': 'stop',
                 'prompt_eval_count': 1000, 'eval_count': 200, 'total_duration': 2_000_000_000}
 

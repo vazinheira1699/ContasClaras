@@ -45,9 +45,9 @@ MAX_LINHAS_LISTA = 17  # capítulos da receita (01 a 17); a despesa tem menos ag
 EXCERTO_IA = 120  # o excerto da IA só indica a linha: o excerto mostrado vem do documento
 # Limites de resposta (tokens): sem eles, um modelo pequeno pode escrever até encher o contexto,
 # o que demora muitos minutos e faz o Ollama descartar o início do pedido.
-SAIDA_IDENTIFICACAO, SAIDA_EXTRACAO, SAIDA_ANALISE = 1024, 3072, 1536
+SAIDA_IDENTIFICACAO, SAIDA_EXTRACAO, SAIDA_ANALISE = 1024, 3072, 2560
 SAIDA_SECAO = 1536  # secções sem listas: só alguns valores
-SAIDA_ANALISE_PENSAR = 6144  # o raciocínio do modelo conta para o limite da resposta
+SAIDA_ANALISE_PENSAR = 7168  # o raciocínio do modelo conta para o limite da resposta
 MAX_REVISTOS = 150
 NUMERO = re.compile(r'[+-]?(?:[0-9]{1,3}(?:[ .][0-9]{3})+|[0-9]+)(?:,[0-9]+)?')
 
@@ -1041,28 +1041,50 @@ def conferir_exportacao(a, revisao):
 
 # ------------------------------------------------------------------ análise escrita
 
+SECOES_ANALISE = {'receita': 'De onde vem a receita', 'despesa': 'Em que se aplica a despesa', 'execucao': 'Execução do orçamento',
+                  'saldo': 'Saldo e tesouraria', 'investimento': 'Investimento', 'comparacao': 'Evolução', 'conclusao': 'Em conclusão'}
+MAX_SECAO = 600
+
+
+class SecoesAnalise(BaseModel):
+    receita: str = Field(max_length=MAX_SECAO)
+    despesa: str = Field(max_length=MAX_SECAO)
+    execucao: str = Field(max_length=MAX_SECAO)
+    saldo: str = Field(max_length=MAX_SECAO)
+    investimento: str = Field(max_length=MAX_SECAO)
+    comparacao: str = Field(max_length=MAX_SECAO)
+    conclusao: str = Field(max_length=MAX_SECAO)
+
+
 class AnaliseTexto(BaseModel):
     titulo: str = Field(max_length=200)
-    pontos: list[str] = Field(max_length=8)
+    pontos: list[str] = Field(max_length=6)
+    secoes: SecoesAnalise
 
 
-MAX_PONTOS, MAX_CARACTERES_PONTO, MAX_TITULO = 6, 320, 90
+MAX_PONTOS, MAX_CARACTERES_PONTO, MAX_TITULO = 5, 260, 90
 SISTEMA_ANALISE = (
-    'Escreva o texto de análise de uma apresentação pública sobre um documento financeiro de uma autarquia portuguesa, '
-    'para cidadãos e eleitos locais (por exemplo, numa sessão da assembleia de freguesia ou municipal). '
-    'Português de Portugal, tom informativo, claro e neutro; frases curtas; sem siglas nem códigos de classificação.\n'
-    'Use apenas os FACTOS. Cada número tem de aparecer nos FACTOS exatamente como está, no mesmo formato. '
-    'Não calcule números novos, não arredonde e não some valores. As LEITURAS já estão calculadas: use-as como estão.\n'
-    'Explique em poucas palavras o significado de cada termo técnico na primeira vez que o usar (o campo significado ajuda).\n'
-    'Siga as ORIENTAÇÕES e respeite os CUIDADOS e o ENQUADRAMENTO EM VIGOR (pode citá-lo pelo diploma e artigo). '
-    'Não afirme cumprimento ou incumprimento legal que os factos não permitam concluir.\n'
-    'Tom construtivo e positivo, próprio da comunicação de uma autarquia aos seus cidadãos: comece pelos PONTOS POSITIVOS; '
-    'apresente a despesa pelo que permite fazer pela população (use para_que_serve quando existir: serviços, funcionamento, '
-    'apoios, investimento). Refira os PONTOS DE ATENÇÃO de forma serena e factual, sem os omitir nem dramatizar.\n'
-    'Fale só dos dados que constam dos FACTOS; não refira dados que não existem nem diga que faltam.\n'
-    'Não invente resultados nem causas, não faça previsões nem promessas e não critique a gestão.\n'
-    'Título com no máximo 10 palavras, com a mensagem principal. Entre 4 e 6 pontos, cada um com no máximo 40 palavras, '
-    'do mais importante para o menos importante.')
+    'É analista financeiro e técnico da junta de freguesia (ou da câmara municipal). Prepara o texto da apresentação da situação '
+    'financeira para a sessão da assembleia e para os cidadãos: alguém que conhece bem as contas da autarquia e as explica com '
+    'rigor, de forma clara, próxima e com orgulho no trabalho feito. Português de Portugal; frases curtas; sem siglas nem códigos.\n'
+    'Interprete os números como um analista: o que significam para a autarquia e para a população (capacidade de cobrar a receita '
+    'prevista, ritmo da despesa face ao ano, autonomia financeira e dependência de transferências, capacidade de investir, '
+    'solidez do saldo e da tesouraria, compromissos assumidos). Não se limite a repetir valores: cada frase deve dizer o que o valor quer dizer.\n'
+    'Tom construtivo e positivo, próprio da comunicação de uma autarquia: valorize os PONTOS POSITIVOS e apresente a despesa pelo '
+    'que permite fazer pela população (use para_que_serve: serviços, funcionamento e espaço público, apoios à comunidade, investimento). '
+    'Os PONTOS DE ATENÇÃO referem-se de forma serena e factual, como desafios, sem os omitir nem dramatizar.\n'
+    'Use apenas os FACTOS. Cada número tem de aparecer nos FACTOS exatamente como está, no mesmo formato; no máximo dois números '
+    'por frase. Não calcule números novos, não arredonde e não some valores. As LEITURAS já estão calculadas: use-as.\n'
+    'Siga as ORIENTAÇÕES e respeite os CUIDADOS e o ENQUADRAMENTO EM VIGOR. Não afirme cumprimento ou incumprimento legal '
+    'que os factos não permitam concluir. Não invente resultados, obras ou causas, não faça previsões nem promessas.\n'
+    'Fale só dos dados que constam dos FACTOS; uma secção sem dados fica vazia (""), sem dizer que faltam dados.\n'
+    'Responda em JSON:\n'
+    '- titulo: a mensagem principal, em no máximo 10 palavras (por exemplo, sobre o equilíbrio das contas ou o ritmo de execução).\n'
+    '- pontos: 3 a 5 mensagens-chave, cada uma com no máximo 25 palavras, da mais importante para a menos importante.\n'
+    '- secoes: um comentário de 2 a 3 frases (no máximo 60 palavras) para cada diapositivo: receita (de onde vem o dinheiro), '
+    'despesa (em que se aplica e para que serve), execucao (ritmo face ao tempo decorrido do ano), saldo (saldo, tesouraria e '
+    'compromissos), investimento, comparacao (evolução face ao ano anterior ou a relatórios anteriores) e conclusao (2 frases '
+    'que fecham a apresentação com uma perspetiva positiva e realista).')
 
 
 def unidade_texto(unidade):
@@ -1169,8 +1191,9 @@ def escrever_analise(a, regra):
                                                                         'num_predict': SAIDA_ANALISE},
                                                             'messages': mensagens}, AnaliseTexto)
     pontos = [p.strip() for p in texto.pontos if p.strip()][:MAX_PONTOS]
-    r = {'titulo': texto.titulo.strip()[:MAX_TITULO], 'pontos': [p[:MAX_CARACTERES_PONTO] for p in pontos]}
-    r['numeros_nao_conferidos'] = numeros_nao_conferidos(' '.join([r['titulo'], *r['pontos']]), f)
+    r = {'titulo': texto.titulo.strip()[:MAX_TITULO], 'pontos': [p[:MAX_CARACTERES_PONTO] for p in pontos],
+         'secoes': {k: getattr(texto.secoes, k).strip()[:MAX_SECAO] for k in SECOES_ANALISE}}
+    r['numeros_nao_conferidos'] = numeros_nao_conferidos(' '.join([r['titulo'], *r['pontos'], *r['secoes'].values()]), f)
     r['uso'] = {k: uso.get(k) for k in ('modelo', 'segundos', 'tokens_entrada', 'tokens_saida', 'pensou')}
     r['comparacoes'] = f.get('comparacao_com_relatorios_anteriores', [])
     return r
@@ -1186,9 +1209,15 @@ def conferir_analise(pedido, a, regra):
         raise HTTPException(400, f'O título da análise é obrigatório e tem no máximo {MAX_TITULO} caracteres.')
     if not 1 <= len(pontos) <= MAX_PONTOS or any(len(p) > MAX_CARACTERES_PONTO for p in pontos):
         raise HTTPException(400, f'A análise tem de ter entre 1 e {MAX_PONTOS} pontos, cada um com no máximo {MAX_CARACTERES_PONTO} caracteres.')
+    secoes = pedido.get('secoes') or {}
+    if not isinstance(secoes, dict) or set(secoes) - set(SECOES_ANALISE):
+        raise HTTPException(400, 'Secções da análise inválidas.')
+    secoes = {k: str(secoes.get(k) or '').strip() for k in SECOES_ANALISE}
+    if any(len(s) > MAX_SECAO for s in secoes.values()):
+        raise HTTPException(400, f'Cada comentário da análise tem no máximo {MAX_SECAO} caracteres.')
     f = factos(a, regra)
-    falta = numeros_nao_conferidos(' '.join([titulo, *pontos]), f)
+    falta = numeros_nao_conferidos(' '.join([titulo, *pontos, *secoes.values()]), f)
     if falta and pedido.get('numeros_confirmados') is not True:
         raise HTTPException(400, 'A análise tem números que não constam dos valores confirmados: ' + ', '.join(falta)
                             + '. Corrija o texto ou confirme que os verificou no documento.')
-    return {'titulo': titulo, 'pontos': pontos, 'numeros_confirmados': falta, 'factos': f}
+    return {'titulo': titulo, 'pontos': pontos, 'secoes': secoes, 'numeros_confirmados': falta, 'factos': f}
