@@ -5,6 +5,12 @@ retira o excerto que se mostra à pessoa. Assim o excerto é sempre texto do
 documento, nunca texto escrito pelo modelo, e um modelo pequeno que não copie o
 trecho à letra, escreva o número noutro formato ou erre a página por uma não
 perde o valor. Um número que não está no documento é recusado.
+
+Encontrar o número prova apenas que ele consta do documento, não que é o valor
+pedido. Por isso o resultado traz «confirmar» quando a linha encontrada não tem
+nenhuma palavra da designação (por exemplo, o valor da receita indicado como
+despesa paga) ou quando o número é só parte de outro maior (por exemplo,
+345 678,90 dentro de 12 345 678,90). A pessoa tem de o confirmar na revisão.
 """
 import re
 import unicodedata
@@ -12,6 +18,9 @@ from decimal import Decimal, InvalidOperation
 
 LINHA_DE_DADOS = 3  # no Excel, uma linha com pelo menos 3 números é uma linha de dados; as outras são cabeçalhos
 EXCERTO_MAX = 300
+# Palavras que aparecem em quase todas as linhas de um quadro e não distinguem a designação.
+PALAVRAS_COMUNS = {'total', 'geral', 'das', 'dos', 'nas', 'nos', 'sem', 'com', 'para', 'por', 'pela', 'pelo',
+                   'que', 'uma', 'valor', 'montante'}
 ESPACOS = re.compile(r'[ \t   ]+')
 NUMERO = re.compile(r'(?<![0-9.,])(?P<sinal>[-−])?(?P<num>(?:[0-9]{1,3}(?:[ .][0-9]{3})+|[0-9]+)(?:,[0-9]+)?)(?![0-9]|[.,][0-9])')
 CELULA = re.compile(r'^([A-Z]{1,3})([0-9]+) = (.*)$')
@@ -100,7 +109,8 @@ def _ocorrencias_pdf(texto):
             b2 = k if k >= 0 else fim
         excerto, janela = ' '.join(norm[a2:b2].split()), ' '.join(norm[a:b].split())
         for valor, casas, inteiro in _leituras(m):
-            res.append({'valor': valor, 'casas': casas, 'inteiro': inteiro, 'excerto': excerto, 'janela': janela, 'posicao': ini})
+            res.append({'valor': valor, 'casas': casas, 'inteiro': inteiro, 'numero': m.group(0).strip(),
+                        'excerto': excerto, 'janela': janela, 'posicao': ini})
     return res
 
 
@@ -129,7 +139,7 @@ def _ocorrencias_excel(p):
             while len(' · '.join(partes)) > EXCERTO_MAX and len(partes) > 1:
                 partes.pop(0)
             excerto = ' · '.join(partes)
-            res.append({'valor': _decimal(m['sinal'], m['num']), 'casas': _casas(m['num']), 'inteiro': True,
+            res.append({'valor': _decimal(m['sinal'], m['num']), 'casas': _casas(m['num']), 'inteiro': True, 'numero': m.group(0).strip(),
                         'excerto': excerto, 'janela': excerto, 'endereco': c[1] + c[2], 'posicao': n})
     return res
 
@@ -147,8 +157,10 @@ class Localizador:
         """Procura o valor no documento e escolhe a ocorrência que melhor corresponde à designação.
 
         Conta sobretudo a designação e os números vizinhos indicados pela IA; a página indicada
-        só desempata. Devolve {'valor', 'casas', 'pagina', 'excerto', 'aviso'}; levanta
-        ValueError se o número não estiver no documento.
+        só desempata. Devolve {'valor', 'casas', 'pagina', 'excerto', 'aviso', 'confirmar'}:
+        'aviso' é informativo; 'confirmar' (ou None) explica porque a pessoa tem de confirmar
+        que o número encontrado é o valor pedido. Levanta ValueError se o número não estiver
+        no documento.
         """
         if not str(valor).strip():
             raise ValueError('Valor vazio.')
@@ -181,4 +193,13 @@ class Localizador:
         empatados = {(p, x['excerto']) for p, x in achados if nota((p, x))[:2] == nota(melhor)[:2]}
         if len(empatados) > 1 and nota(melhor)[1] == 0:  # sem designação que distinga as linhas
             avisos.append(f'O valor aparece em {len({(p, x["excerto"]) for p, x in achados})} sítios; confirme que o excerto é a linha certa.')
-        return {'valor': alvo, 'casas': o['casas'], 'pagina': pg, 'excerto': o['excerto'], 'aviso': ' '.join(avisos) or None}
+        confirmar = []
+        if not o['inteiro']:
+            confirmar.append(f'Na fonte, o número é «{o["numero"]}»: {valor} é só uma parte dele. '
+                             'Confirme que não faltam algarismos e que não é outra coluna.')
+        designacao = _palavras(rotulo) - PALAVRAS_COMUNS
+        if designacao and not designacao & _palavras(o['janela']):
+            confirmar.append(f'A linha onde o número foi encontrado não tem a designação «{str(rotulo).strip()}». '
+                             'Confirme que é este o valor pedido e não o de outra linha.')
+        return {'valor': alvo, 'casas': o['casas'], 'pagina': pg, 'excerto': o['excerto'], 'aviso': ' '.join(avisos) or None,
+                'confirmar': ' '.join(confirmar) or None}

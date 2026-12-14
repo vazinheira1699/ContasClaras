@@ -180,6 +180,7 @@ class TestDocumentosPdf(Base):
         self.assertEqual(list(campos), [v.id for v in regras_base.regra('execucao_orcamental').valores])
 
 
+@unittest.skipUnless((PASTA / EXECUCAO).exists(), 'documentos de teste privados indisponíveis')
 class TestContexto(Base):
     def test_pedidos_cabem_num_contexto_menor(self):
         with patch.dict(os.environ, {'CONTASCLARAS_OLLAMA_CONTEXTO': '12288'}):
@@ -204,13 +205,18 @@ class TestContexto(Base):
             eventos = self.ler(EXECUCAO)
         self.assertIn('com menos páginas', ' '.join(e.get('mensagem', '') for e in eventos if e['tipo'] == 'progresso'))
         self.assertEqual(sum(p['messages'][0]['content'].startswith('Extraia') for p in simulado.pedidos), 2)
-        self.assertTrue(eventos[-1]['analise']['preparado'])
-        self.assertEqual(len(os.listdir(self.cache.name)), 2)  # a resposta cortada não ficou em cache
+        a = eventos[-1]['analise']
+        self.assertTrue(a['preparado'])
+        self.assertEqual(len(os.listdir(self.cache.name)), 3)  # a resposta cortada também fica em cache, marcada como cortada
+        r = self.c.post('/documento-ia/rever', files=self.ficheiro(EXECUCAO), data={'revisao': json.dumps(self.revisao(a))})
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        self.assertEqual(len(simulado.pedidos), 3)  # a revisão não volta a enviar o pedido cortado ao Ollama
 
 
 class TestModeloPequeno(Base):
     """Respostas como as de um modelo pequeno: outro formato numérico, excerto escrito por ele e página errada."""
 
+    @unittest.skipUnless((PASTA / EXECUCAO).exists(), 'documentos de teste privados indisponíveis')
     def test_valores_ancorados_no_documento(self):
         from ancoragem import _numeros
         from documento_ia import documento_pdf
@@ -253,10 +259,29 @@ class TestAncoragem(unittest.TestCase):
             self.assertEqual(ler_numero_ia(texto), D('1234567.89'))
         self.assertEqual(ler_numero_ia('(5,00)'), D('-5.00'))
         r = self.L.localizar('1234567.89', 2, 'Receitas correntes cobradas', 'Receitas correntes: 1.234.567,89')
-        self.assertEqual((r['pagina'], r['excerto'], r['aviso']), (2, 'Receitas correntes 1 500 000,00 1 234 567,89 82,30%', None))
+        self.assertEqual((r['pagina'], r['excerto'], r['aviso'], r['confirmar']),
+                         (2, 'Receitas correntes 1 500 000,00 1 234 567,89 82,30%', None, None))
         r = self.L.localizar('25 000,00', 2, 'Saldo anterior', '')
         self.assertEqual(r['pagina'], 3)
         self.assertIn('o valor está na 3', r['aviso'])
+        self.assertIsNone(r['confirmar'])
+
+    def test_valor_de_outra_linha_exige_confirmacao(self):
+        # O número existe, mas na linha da receita: indicado como despesa, não pode passar por conferido sem mais.
+        r = self.L.localizar('1 234 567,89', 2, 'Despesa paga', 'Receitas correntes 1 500 000,00 1 234 567,89')
+        self.assertEqual(r['excerto'], 'Receitas correntes 1 500 000,00 1 234 567,89 82,30%')
+        self.assertIn('não tem a designação «Despesa paga»', r['confirmar'])
+        # Palavras comuns a todas as linhas («Total») não bastam para dar a designação por encontrada.
+        r = self.L.localizar('1 800 000,00', 2, 'Total da despesa', '')
+        self.assertIn('não tem a designação', r['confirmar'])
+
+    def test_parte_de_um_numero_exige_confirmacao(self):
+        # Um modelo pequeno que perde os primeiros algarismos: 345 678,90 está dentro de 12 345 678,90.
+        L = type(self.L)({'formato': 'pdf', 'paginas': [{'pagina': 1, 'titulo': 'Página 1', 'texto': 'Total da despesa 12 345 678,90\n'}]})
+        r = L.localizar('345 678,90', 1, 'Total da despesa', '')
+        self.assertEqual(r['valor'], D('345678.90'))
+        self.assertIn('«12 345 678,90»', r['confirmar'])
+        self.assertIsNone(L.localizar('12 345 678,90', 1, 'Total da despesa', '')['confirmar'])
 
     def test_valores_recusados(self):
         with self.assertRaisesRegex(ValueError, 'não consta'):
@@ -303,6 +328,125 @@ class TestDocumentoGenerico(Base):
         self.assertEqual([(v['descricao'], v['estado'], v['origem']) for v in a['verificacoes']], [('Soma das receitas = total', 'coincide', 'ia')])
         self.assertIn('sem_regras', [x['codigo'] for x in a['alertas']])
         self.assertEqual(a['regras']['enquadramento'], [])
+
+
+def pdf_paginas(paginas):
+    doc = pymupdf.open()
+    for linhas in paginas:
+        doc.new_page().insert_text((50, 60), '\n'.join(linhas), fontsize=10)
+    return doc.tobytes()
+
+
+ENTIDADE_SINTETICA = 'Freguesia de Exemplo'
+LINHAS_EXECUCAO = [ENTIDADE_SINTETICA, 'Situação financeira a 30/06/2026', 'Saldo da gerência anterior 50.000,00',
+                   'Receita cobrada líquida 1.234.567,89', 'Despesa paga 987.654,32', 'Saldo de execução orçamental 296.913,57']
+
+
+def respostas_execucao(despesa_paga):
+    """IA simulada para uma execução orçamental sintética (sem previsões nem dotações)."""
+    def valor(id, texto, excerto):
+        return {'id': id, 'rotulo': id, 'valor': texto, 'unidade': 'EUR', 'grupo': '', 'pagina': 1, 'excerto': excerto}
+    return {'marca': ENTIDADE_SINTETICA,
+            'identificacao': {'regra_id': 'execucao_orcamental', 'tipo_documento': 'Situação financeira', 'entidade': ENTIDADE_SINTETICA,
+                              'fonte_entidade': {'pagina': 1, 'excerto': ENTIDADE_SINTETICA}, 'periodo': 'até 30/06/2026',
+                              'data_referencia': '2026-06-30', 'fonte_periodo': {'pagina': 1, 'excerto': 'Situação financeira a 30/06/2026'},
+                              'paginas_relevantes': [1, 2, 3], 'varias_entidades': False, 'coluna_entidades': '', 'linha_cabecalho': 0, 'observacoes': []},
+            'extracao': {'valores': [valor('saldo_anterior', '50.000,00', 'Saldo da gerência anterior 50.000,00'),
+                                     valor('receita_cobrada', '1.234.567,89', 'Receita cobrada líquida 1.234.567,89'),
+                                     valor('despesa_paga', *despesa_paga),
+                                     valor('saldo_execucao', '296.913,57', 'Saldo de execução orçamental 296.913,57')],
+                         'verificacoes': [], 'observacoes': []}}
+
+
+class TestDecisoesAntesDeExportar(Base):
+    """Encontrar o número no documento não chega: valores assinalados e em falta exigem confirmação explícita."""
+
+    def exportar(self, a, decisoes):
+        rev = self.revisao(a, assinatura=a['assinatura'], confirmado=True, decisoes=decisoes)
+        return self.c.post('/documento-ia/apresentacao', files=self.ficheiro('execucao.pdf', self.pdf), data={'revisao': json.dumps(rev)})
+
+    def test_valor_trocado_e_valores_em_falta(self):
+        self.pdf = pdf_sintetico(LINHAS_EXECUCAO)
+        # A IA indica como despesa paga o valor da receita cobrada: o número existe no documento, noutra linha.
+        self.sim.generico = {'execucao.pdf': respostas_execucao(('1.234.567,89', 'Receita cobrada líquida 1.234.567,89'))}
+        a = self.ler('execucao.pdf', self.pdf)[-1]['analise']
+        self.assertTrue(a['preparado'], a['pendencias'])
+        despesa = next(v for v in a['valores'] if v['id'] == 'despesa_paga')
+        self.assertEqual(despesa['estado'], 'conferido')
+        self.assertIn('não tem a designação «Despesa paga»', despesa['confirmar'])
+        self.assertEqual(despesa['fonte']['excerto'], 'Receita cobrada líquida 1.234.567,89')
+        exigidas = {d['id']: d for d in a['decisoes_exigidas']}
+        self.assertEqual(set(exigidas), {'verificacao_1', 'valor:despesa_paga', 'valores_em_falta'})
+        self.assertEqual(exigidas['valores_em_falta']['valores'], ['Receita prevista (sem saldo da gerência anterior)', 'Dotações corrigidas da despesa'])
+        self.assertTrue(next(x for x in a['alertas'] if x['codigo'] == 'valores_em_falta')['bloqueia'])
+
+        for incompletas in ([], ['verificacao_1'], ['verificacao_1', 'valor:despesa_paga']):
+            r = self.exportar(a, incompletas)
+            self.assertEqual(r.status_code, 400, incompletas)
+            self.assertIn('cada valor assinalado', r.json()['detail'])
+        self.assertEqual(self.exportar(a, list(exigidas) + ['inventada']).status_code, 400)
+        r = self.exportar(a, list(exigidas))
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        slides = Presentation(BytesIO(r.content)).slides
+        texto = ' '.join(s.text_frame.text for sl in slides for s in sl.shapes if s.has_text_frame)
+        self.assertIn('Valores que o documento não apresenta (confirmado na revisão): Receita prevista', texto)
+        notas = ' '.join(sl.notes_slide.notes_text_frame.text for sl in slides if sl.has_notes_slide)
+        self.assertIn('Despesa paga: A linha onde o número foi encontrado não tem a designação', notas)
+
+        # Corrigido na revisão, o valor deixa de exigir confirmação e a conta passa a coincidir.
+        rev = self.revisao(a)
+        linha = next(v for v in rev['valores'] if v['id'] == 'despesa_paga')
+        linha.update(valor='987.654,32', excerto='Despesa paga 987.654,32')
+        b = self.c.post('/documento-ia/rever', files=self.ficheiro('execucao.pdf', self.pdf), data={'revisao': json.dumps(rev)}).json()
+        self.assertIsNone(next(v for v in b['valores'] if v['id'] == 'despesa_paga')['confirmar'])
+        self.assertEqual(b['verificacoes'][0]['estado'], 'coincide')
+        self.assertEqual([d['id'] for d in b['decisoes_exigidas']], ['valores_em_falta'])
+        self.assertEqual(self.exportar(b, ['valores_em_falta']).status_code, 200)
+
+    def test_documento_sem_decisoes(self):
+        conteudo = pdf_sintetico(['Relatório de atividades da Clube Exemplo', 'Ano 2026', 'Total das receitas 300,00'])
+        vazio = {'pagina': 1, 'excerto': 'Clube Exemplo'}
+        self.sim.generico = {'atividades.pdf': {
+            'marca': 'Clube Exemplo',
+            'identificacao': {'regra_id': 'generico', 'tipo_documento': 'Relatório de atividades', 'entidade': 'Clube Exemplo',
+                              'fonte_entidade': vazio, 'periodo': 'Ano 2026', 'data_referencia': '', 'fonte_periodo': {'pagina': 1, 'excerto': 'Ano 2026'},
+                              'paginas_relevantes': [1], 'varias_entidades': False, 'coluna_entidades': '', 'linha_cabecalho': 0, 'observacoes': []},
+            'extracao': {'valores': [{'id': 'total_receitas', 'rotulo': 'Total das receitas', 'valor': '300,00', 'unidade': 'EUR', 'grupo': '',
+                                      'pagina': 1, 'excerto': 'Total das receitas 300,00'}], 'verificacoes': [], 'observacoes': []}}}
+        # Entidade sem acentos: o cliente de testes (httpx) não aceita acentos no nome do ficheiro descarregado.
+        a = self.ler('atividades.pdf', conteudo)[-1]['analise']
+        self.assertEqual(a['decisoes_exigidas'], [])
+        rev =self.revisao(a, assinatura=a['assinatura'], confirmado=True, decisoes=[])
+        r = self.c.post('/documento-ia/apresentacao', files=self.ficheiro('atividades.pdf', conteudo), data={'revisao': json.dumps(rev)})
+        self.assertEqual(r.status_code, 200, r.text[:300])
+
+
+class TestPedidoCortadoEmCache(Base):
+    def test_revisao_nao_repete_o_pedido_cortado(self):
+        texto = [f'Texto descritivo da execução orçamental do período em análise, sem quadros, linha {n}.' for n in range(1, 36)]
+        conteudo = pdf_paginas([LINHAS_EXECUCAO + texto, texto, texto])
+        self.sim.generico = {'longo.pdf': respostas_execucao(('987.654,32', 'Despesa paga 987.654,32'))}
+        simulado, vezes = self.sim, []
+
+        def corta_a_primeira(pedido):
+            resposta = simulado(pedido)
+            if pedido['messages'][0]['content'].startswith('Extraia') and not vezes:
+                vezes.append(1)  # como o Ollama quando o pedido não cabe: guarda só metade do contexto
+                resposta['prompt_eval_count'] = pedido['options']['num_ctx'] // 2 + 2
+            return resposta
+        extracoes = lambda: sum(p['messages'][0]['content'].startswith('Extraia') for p in simulado.pedidos)
+        with patch.object(ia_local, '_enviar', corta_a_primeira):
+            eventos = self.ler('longo.pdf', conteudo)
+            a = eventos[-1]['analise']
+            self.assertIn('com menos páginas', ' '.join(e.get('mensagem', '') for e in eventos if e['tipo'] == 'progresso'))
+            self.assertEqual(extracoes(), 2)
+            self.assertTrue(a['preparado'], a['pendencias'])
+            for caminho in ('rever', 'analise'):
+                rev = self.revisao(a, assinatura=a['assinatura'])
+                r = self.c.post(f'/documento-ia/{caminho}', files=self.ficheiro('longo.pdf', conteudo), data={'revisao': json.dumps(rev)})
+                self.assertEqual(r.status_code, 200, r.text[:300])
+        self.assertEqual(extracoes(), 2)  # nem a revisão nem a análise voltam a enviar o pedido cortado
+        self.assertEqual(len(os.listdir(self.cache.name)), 4)  # identificação, extração cortada, extração e análise
 
 
 if __name__ == '__main__':

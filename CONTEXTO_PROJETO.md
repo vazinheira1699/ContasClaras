@@ -1,6 +1,6 @@
 # ContasClaras — contexto para continuar no Codex
 
-Atualizado em 20 de novembro de 2026.
+Atualizado em 14 de dezembro de 2026.
 
 ## Novos formatos de relatórios de execução — 20 de novembro
 
@@ -1029,3 +1029,40 @@ qwen3:14b, 100% na placa: 5/5 tipos, 29/29 valores principais, 56/56 capítulos,
 - A regra «contexto − 2 × resposta» deduzida no segundo teste estava errada (coincidiu com metade do contexto). Regra correta: o pedido mais a resposta têm de caber no contexto; se o pedido não couber, o Ollama guarda só metade. ia_local.py marca como cortado o pedido em que pedido + resposta excedem o contexto ou que ficou em metade do contexto.
 - Texto do documento na extração limitado a 10 000 caracteres (cerca de 1,4 caracteres por token nos quadros), o tamanho que acertou tudo; evita a segunda tentativa e baixa o tempo.
 - Alerta de páginas não enviadas reescrito: sugere acrescentar na revisão o valor em falta.
+
+## Revisão do percurso único e correções — 14 de dezembro de 2026
+
+Revisão dos commits de `feat/ia-local-generica` antes de integrar. Correções na
+branch `fix/conferencia-ia-local`, criada a partir de `bb0ddde`, sem alterar o
+modelo, as regras legais nem o percurso anterior.
+
+- **Conferido não é o mesmo que certo.** `ancoragem.Localizador` aceitava qualquer
+  ocorrência do número no documento. Um valor da receita indicado como despesa paga,
+  ou 345 678,90 dentro de 12 345 678,90 (algarismos perdidos), ficavam conferidos e
+  sem aviso. Passa a devolver `confirmar` quando a linha encontrada não tem nenhuma
+  palavra distintiva da designação (excluídas palavras comuns como «total») ou quando
+  o número é só parte de outro. O valor fica «Confirmar no documento» na revisão.
+  Nos 8 documentos de teste disponíveis (Samora Correia 2024–2026 e Excel), com o
+  Ollama simulado, ideal e descuidado: nenhum dos 146 valores certos foi assinalado.
+- **Decisões antes de exportar.** `documento_ia.decisoes_exigidas` junta, em
+  `decisoes_exigidas`, as contas que não coincidem (como antes), cada valor
+  assinalado (`valor:<id>`) e os valores obrigatórios da ficha em falta
+  (`valores_em_falta`). Antes, a falta de valores obrigatórios só dava um alerta e
+  a apresentação saía sem eles e sem as contas que deles dependem. A exportação exige
+  exatamente estas decisões. A apresentação indica os valores em falta confirmados
+  em «Fontes, regras e limites» e, nas notas, os valores confirmados apesar do aviso.
+- **Pedidos cortados em cache.** Uma resposta cortada (pedido acima do contexto) não
+  ficava em cache. A revisão, a análise e a apresentação voltam a preparar o
+  documento, por isso cada passo reenviava ao Ollama o pedido mais demorado só para o
+  descartar. Se a resposta variasse, a assinatura mudava e a revisão perdia-se (409).
+  Fica agora em cache com a marca `cortado`, e quem pede continua a repetir com menos texto.
+- Testes: os testes que dependem dos PDF privados de Cano passam a ser ignorados quando
+  faltam, em vez de darem erro. Novos testes com PDF sintéticos: valor trocado, parte de
+  um número, decisões em falta e exportação, revisão sem reenviar o pedido cortado.
+  `test_pedido_cortado_pelo_ollama_repete_com_menos_paginas` passa a esperar 3 ficheiros
+  em cache e confirma que a revisão não reenvia o pedido.
+
+Verificação (macOS): 175 testes backend, todos aprovados exceto 12 ignorados por faltarem
+os PDF privados de Cano e da Quinta do Conde; 37 testes JavaScript, lint e build.
+Por verificar: os testes com os PDF de Cano e da Quinta do Conde, que só existem no
+computador do Gabriel, e o novo ecrã de confirmações no browser.

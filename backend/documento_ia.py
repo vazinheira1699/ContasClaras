@@ -437,12 +437,13 @@ def _valor_doc(v, origem, localizador):
     item = {'id': v['id'], 'rotulo': v['rotulo'].strip()[:160] or v['id'], 'valor': str(v['valor']).strip()[:30],
             'unidade': v.get('unidade', '').strip()[:10], 'grupo': v.get('grupo', '').strip()[:64],
             'fonte': {'pagina': pagina, 'titulo': localizador.titulos.get(pagina, f'Página {pagina}'), 'excerto': str(v['excerto'])[:600]},
-            'estado': 'conferido', 'erro': None, 'aviso': None, 'origem': origem}
+            'estado': 'conferido', 'erro': None, 'aviso': None, 'confirmar': None, 'origem': origem}
     try:
         r = localizador.localizar(item['valor'], pagina, item['rotulo'], v['excerto'])
         item['valor'] = formatar(r['valor'], r['casas'] if item['unidade'] in ('%', 'n.º') else max(2, r['casas']))
         item['fonte'] = {'pagina': r['pagina'], 'titulo': localizador.titulos.get(r['pagina'], f'Página {r["pagina"]}'), 'excerto': r['excerto']}
         item['aviso'] = r['aviso']
+        item['confirmar'] = r['confirmar']  # exige uma decisão explícita antes da exportação (estado_revisao)
     except (ValueError, InvalidOperation) as e:
         item['estado'], item['erro'] = 'por_corrigir', str(e)[:300]
     return item
@@ -506,8 +507,33 @@ def calcular_contas(valores, regra, propostas):
     return verificacoes, indicadores
 
 
+DECISAO_EM_FALTA = 'valores_em_falta'
+
+
+def decisoes_exigidas(a, em_falta):
+    """Confirmações explícitas exigidas antes da exportação (ids enviados em Revisao.decisoes).
+
+    - cada conta que não coincide;
+    - cada valor encontrado no documento numa linha sem a designação ou só como parte de
+      outro número (ancoragem: encontrar o número não prova que é o valor pedido);
+    - os valores obrigatórios da ficha que faltam: a apresentação sai sem eles e sem as
+      contas que deles dependem, por isso a pessoa confirma que o documento não os tem.
+    """
+    decisoes = [{'id': v['id'], 'tipo': 'conta', 'titulo': v['descricao'],
+                 'texto': 'Confirmo que esta diferença consta do próprio documento.'}
+                for v in a['verificacoes'] if v['estado'] == 'difere']
+    decisoes += [{'id': f'valor:{v["id"]}', 'tipo': 'valor', 'titulo': v['rotulo'], 'motivo': v['confirmar'],
+                  'texto': f'Confirmei no documento que {v["valor"]} é o valor de «{v["rotulo"]}».'}
+                 for v in a['valores'] if v['estado'] == 'conferido' and v.get('confirmar')]
+    if em_falta:
+        decisoes.append({'id': DECISAO_EM_FALTA, 'tipo': 'em_falta', 'titulo': 'Valores esperados não encontrados', 'valores': em_falta,
+                         'texto': 'Confirmei que o documento não apresenta: ' + '; '.join(em_falta)
+                                  + '. A apresentação sai sem estes valores e sem as contas que deles dependem.'})
+    return decisoes
+
+
 def estado_revisao(a, regra):
-    """Pendências (bloqueiam) e alertas dos valores, recalculados após cada revisão."""
+    """Pendências (bloqueiam), alertas e decisões exigidas, recalculados após cada revisão."""
     pendencias = [f'{v["rotulo"]}: {v["erro"]} Corrija o valor, a página ou o excerto, ou retire-o.' for v in a['valores'] if v['estado'] != 'conferido']
     if not a['valores']:
         pendencias.append('Não há valores extraídos. Acrescente os valores na revisão ou confirme o documento.')
@@ -516,9 +542,11 @@ def estado_revisao(a, regra):
     alertas = [x for x in a['alertas'] if x['codigo'] != 'valores_em_falta']
     if em_falta:
         alertas.append({'codigo': 'valores_em_falta', 'titulo': 'Valores esperados não encontrados',
-                        'mensagem': 'A IA local não encontrou: ' + '; '.join(em_falta) + '. Ausência não equivale a zero; acrescente-os na revisão se constarem do documento.',
-                        'bloqueia': False})
+                        'mensagem': 'A IA local não encontrou: ' + '; '.join(em_falta) + '. Ausência não equivale a zero: acrescente-os na revisão '
+                                    'se constarem do documento ou, se o documento não os apresentar, confirme-o antes de gerar a apresentação.',
+                        'bloqueia': True})
     a['pendencias'], a['alertas'], a['preparado'] = pendencias, alertas, not pendencias
+    a['decisoes_exigidas'] = decisoes_exigidas(a, em_falta)
     return a
 
 
@@ -671,7 +699,7 @@ class Revisao(BaseModel):
     valores: list[ValorRevisto] | None = Field(default=None, max_length=MAX_REVISTOS)
     assinatura: str | None = Field(default=None, max_length=64)
     confirmado: bool = False
-    decisoes: list[str] = Field(default=[], max_length=40)
+    decisoes: list[str] = Field(default=[], max_length=MAX_REVISTOS + 50)
     analise: dict | None = None
     estilo: dict | None = None
     animacoes: bool = True
@@ -736,8 +764,9 @@ def conferir_exportacao(a, revisao):
         raise HTTPException(422, 'Há valores por corrigir. Consulte as pendências.')
     if not revisao.confirmado:
         raise HTTPException(400, 'Confirme que reviu no documento os valores, as fontes e o período.')
-    if set(revisao.decisoes) != {v['id'] for v in a['verificacoes'] if v['estado'] == 'difere'}:
-        raise HTTPException(400, 'Confirme explicitamente cada conta que não coincide antes de gerar a apresentação.')
+    if set(revisao.decisoes) != {d['id'] for d in a['decisoes_exigidas']}:
+        raise HTTPException(400, 'Antes de gerar a apresentação, confirme explicitamente cada conta que não coincide, '
+                                 'cada valor assinalado e os valores esperados que o documento não apresenta.')
 
 
 # ------------------------------------------------------------------ análise escrita

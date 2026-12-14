@@ -186,13 +186,18 @@ def construir(a, texto=None, animacoes=True, tema=None):
         blocos.append('Enquadramento em vigor: ' + '; '.join(f'{d["diploma"].split(" (")[0]}, {d["disposicao"]}' for d in vigor[:5]) + '.')
     lidas = [p['pagina'] for p in a['paginas_lidas']]
     blocos.append(('Folhas' if folhas else 'Páginas') + ' lidas: ' + ', '.join(map(str, lidas)) + '.')
+    decisoes = a.get('decisoes_exigidas', [])
+    em_falta = next((d['valores'] for d in decisoes if d['tipo'] == 'em_falta'), None)
+    if em_falta:
+        blocos.append('Valores que o documento não apresenta (confirmado na revisão): ' + '; '.join(em_falta) + '.')
     blocos.append('Cada valor foi conferido na fonte, as contas calculadas pela aplicação '
                   'e tudo confirmado na revisão humana. Não substitui uma auditoria.')
     if any(x['codigo'] == 'sem_regras' for x in a['alertas']):
         blocos.append('Este tipo de documento não tem regras específicas na base: não se afirma cumprimento legal.')
     sl = base('Fontes, regras e limites', lidas,
               '\n\n'.join(f'{d["diploma"]}, {d["disposicao"]}: {d["resumo"]} ({d["ligacao"]})' for d in vigor)
-              + '\n\n' + '\n'.join(f'{x["titulo"]}: {x["mensagem"]}' for x in a['alertas']))
+              + '\n\n' + '\n'.join(f'{x["titulo"]}: {x["mensagem"]}' for x in a['alertas'])
+              + ''.join(f'\n{d["titulo"]}: {d["motivo"]} Confirmado no documento na revisão.' for d in decisoes if d['tipo'] == 'valor'))
     caixa(sl, '\n\n'.join(blocos), .85, 1.5, 11.8, 4.8, 17 if len(' '.join(blocos)) > 700 else 19)
     aplicar_estilo_visual(prs, animacoes, tema)
     saida = BytesIO()

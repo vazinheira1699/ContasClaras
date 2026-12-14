@@ -145,11 +145,11 @@ def pedir_json(operacao, versao, pedido, modelo_saida):
         # Sem avisar, o Ollama (medido no 0.40.21) guarda só cerca de metade do contexto quando o pedido não
         # cabe (8194 tokens com num_ctx 16384: perde-se o início, onde estão as instruções), e descarta parte
         # do pedido durante a resposta quando pedido + resposta excedem o contexto. Em ambos os casos a
-        # resposta não é de confiança e não fica em cache.
+        # resposta não é de confiança: fica marcada como cortada e quem pede repete com menos texto.
+        # Fica também em cache, com essa marca: a revisão, a análise e a apresentação voltam a preparar o
+        # documento e, sem cache, repetiriam a cada passo este pedido (o mais demorado) só para o descartar.
         e, c, s = uso['tokens_entrada'], uso['contexto'], uso['limite_saida']
         uso['cortado'] = bool(e and c and s) and (e + s > c or abs(e - (c // 2 + 2)) <= 2)
-        if uso['cortado']:
-            return objeto, {**uso, 'nova': True}
         try:
             ficheiro.parent.mkdir(parents=True, exist_ok=True)
             temporario = ficheiro.with_suffix('.tmp')
