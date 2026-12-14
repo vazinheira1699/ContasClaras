@@ -31,7 +31,7 @@ import leituras
 import regras_base
 import pymupdf
 
-from ancoragem import LETRAS, LINHA_DE_DADOS, Localizador, designacao_antes
+from ancoragem import LETRAS, LINHA_DE_DADOS, Localizador, designacao_antes, motivo_confirmar
 from execucao import normalizar
 
 VERSAO = 'documento-ia-v4'
@@ -596,12 +596,13 @@ def _valor_doc(v, origem, localizador, info=None):
     item = {'id': v['id'], 'rotulo': v['rotulo'].strip()[:160] or v['id'], 'valor': str(v['valor']).strip()[:30],
             'unidade': v.get('unidade', '').strip()[:10], 'grupo': v.get('grupo', '').strip()[:64],
             'fonte': {'pagina': pagina, 'titulo': localizador.titulos.get(pagina, f'Página {pagina}'), 'excerto': str(v['excerto'])[:600]},
-            'estado': 'conferido', 'erro': None, 'aviso': None, 'origem': origem}
+            'estado': 'conferido', 'erro': None, 'aviso': None, 'confirmar': None, 'origem': origem}
     try:
         r = localizador.localizar(item['valor'], pagina, item['rotulo'], v['excerto'])
         item['valor'] = formatar(r['valor'], r['casas'] if item['unidade'] in ('%', 'n.º') else max(2, r['casas']))
         item['fonte'] = {'pagina': r['pagina'], 'titulo': localizador.titulos.get(r['pagina'], f'Página {r["pagina"]}'), 'excerto': r['excerto']}
         item['aviso'] = r['aviso']
+        item['confirmar'] = r['confirmar']  # exige uma decisão explícita antes da exportação (decisoes_exigidas)
         if info is not None:
             info['antes'] = r['antes']
     except (ValueError, InvalidOperation) as e:
@@ -616,7 +617,9 @@ def valores_da_ia(itens, localizador):
     regras (por exemplo, receita corrente) tem de estar numa linha com essas palavras: se
     for facultativo e não estiver, não é usado; se for obrigatório, fica por corrigir.
     Um valor que não é essencial (obrigatório nas regras) e não se confirma no documento não é usado:
-    só os essenciais ficam por corrigir.
+    só os essenciais ficam por corrigir. Também não se confirma um valor encontrado numa linha sem a
+    sua designação ou só como parte de outro número (ancoragem.motivo_confirmar): se for essencial,
+    a pessoa tem de o confirmar na revisão (decisoes_exigidas); se não for, não é usado.
     Devolve (valores, repetições retiradas, rótulos de valores não usados).
     """
     contagem, valores, vistos, repetidos, sem_designacao = {}, [], set(), 0, []
@@ -635,7 +638,7 @@ def valores_da_ia(itens, localizador):
                 continue
             item['estado'] = 'por_corrigir'
             item['erro'] = f'A linha do documento onde está o valor não tem a designação esperada ({", ".join(v["designacao"])}).'
-        if item['estado'] != 'conferido' and not v.get('obrigatorio'):
+        if (item['estado'] != 'conferido' or item['confirmar']) and not v.get('obrigatorio'):
             if item['grupo'] != GRUPO_OUTROS:
                 sem_designacao.append(item['rotulo'])
             continue
@@ -669,7 +672,8 @@ def reconciliar(valores, regra, localizador):
     o número que a faria coincidir e procura-o no documento numa linha com essa designação.
     Se houver mais de uma hipótese, prefere a que está na página com mais valores da mesma
     conta (o mesmo quadro) e a que substitui um zero; se ainda assim empatarem, não corrige.
-    O valor corrigido fica com aviso e é confirmado na revisão como os outros.
+    O valor corrigido fica com aviso e tem de ser confirmado explicitamente na revisão ('confirmar'):
+    a conta que o escolheu já não serve para o conferir.
     Devolve as correções feitas.
     """
     com_designacao = {r.id: r for r in regra.valores if r.designacao}
@@ -702,6 +706,11 @@ def reconciliar(valores, regra, localizador):
         item['fonte'] = {'pagina': pg, 'titulo': localizador.titulos.get(pg, f'Página {pg}'), 'excerto': o['excerto']}
         item['aviso'] = (f'Corrigido pela aplicação: a IA indicou {anterior["valor"]} (página {anterior["pagina"]}: «{anterior["excerto"][:80]}»); '
                          f'este valor, que consta do documento, faz coincidir a conta «{conta.descricao}». Confirme.')
+        # A conta coincide porque o valor foi escolhido para isso: deixa de o provar, por isso a pessoa confirma-o
+        # explicitamente (decisoes_exigidas), como um valor assinalado. O motivo do valor anterior já não se aplica.
+        item['confirmar'] = ' '.join(filter(None, [
+            f'A aplicação escolheu este valor para a conta «{conta.descricao}» coincidir, por isso essa conta já não o confirma. '
+            f'Confirme no documento que é o valor de «{item["rotulo"]}».', motivo_confirmar(o, item['valor'], item['rotulo'])]))
         correcoes.append(f'{item["rotulo"]}: {anterior["valor"]} → {item["valor"]}')
     return correcoes
 
@@ -753,8 +762,26 @@ def calcular_contas(valores, regra, propostas, data_referencia=None):
     return verificacoes, indicadores, extra
 
 
+def decisoes_exigidas(a):
+    """Confirmações explícitas exigidas antes da exportação (ids enviados em Revisao.decisoes).
+
+    - cada conta que não coincide;
+    - cada valor encontrado no documento numa linha sem a designação ou só como parte de
+      outro número (ancoragem: encontrar o número não prova que é o valor pedido).
+
+    Os dados essenciais em falta não são decisões: são pendências (estado_revisao).
+    """
+    decisoes = [{'id': v['id'], 'tipo': 'conta', 'titulo': v['descricao'],
+                 'texto': 'Confirmo que esta diferença consta do próprio documento.'}
+                for v in a['verificacoes'] if v['estado'] == 'difere']
+    decisoes += [{'id': f'valor:{v["id"]}', 'tipo': 'valor', 'titulo': v['rotulo'], 'motivo': v['confirmar'],
+                  'texto': f'Confirmei no documento que {v["valor"]} é o valor de «{v["rotulo"]}».'}
+                 for v in a['valores'] if v['estado'] == 'conferido' and v.get('confirmar')]
+    return decisoes
+
+
 def estado_revisao(a, regra):
-    """Pendências (bloqueiam) e alertas dos valores, recalculados após cada revisão."""
+    """Pendências (bloqueiam), alertas e decisões exigidas, recalculados após cada revisão."""
     pendencias = [f'{v["rotulo"]}: {v["erro"]} Corrija o valor, a página ou o excerto, ou retire-o.' for v in a['valores'] if v['estado'] != 'conferido']
     if not a['valores']:
         pendencias.append('Não há valores extraídos. Acrescente os valores na revisão ou confirme o documento.')
@@ -765,6 +792,7 @@ def estado_revisao(a, regra):
                               '(valor e página), se constar.')
     alertas = [x for x in a['alertas'] if x['codigo'] != 'valores_em_falta']
     a['pendencias'], a['alertas'], a['preparado'] = pendencias, alertas, not pendencias
+    a['decisoes_exigidas'] = decisoes_exigidas(a)
     return a
 
 
@@ -885,7 +913,7 @@ def etapas(conteudo, nome, entidade, data):
     if correcoes:
         alertas.append(_alerta('valores_corrigidos', 'Valores corrigidos pela aplicação',
                                'Para as contas das regras coincidirem, a aplicação trocou por valores do próprio documento: '
-                               + '; '.join(correcoes) + '. Confirme-os na tabela.'))
+                               + '; '.join(correcoes) + '. Confirme cada um no documento antes de gerar a apresentação.'))
     encontrados = {v['id'] for v in valores if v['estado'] == 'conferido'}
     faltam = list(dict.fromkeys(sem_designacao + [r.rotulo for r in regra.valores if not r.obrigatorio and r.id not in encontrados
                                                   and r.rotulo not in sem_designacao]))
@@ -969,7 +997,7 @@ class Revisao(BaseModel):
     valores: list[ValorRevisto] | None = Field(default=None, max_length=MAX_REVISTOS)
     assinatura: str | None = Field(default=None, max_length=64)
     confirmado: bool = False
-    decisoes: list[str] = Field(default=[], max_length=40)
+    decisoes: list[str] = Field(default=[], max_length=MAX_REVISTOS + 50)
     analise: dict | None = None
     estilo: dict | None = None
     animacoes: bool = True
@@ -1035,8 +1063,9 @@ def conferir_exportacao(a, revisao):
         raise HTTPException(422, 'Há valores por corrigir. Consulte as pendências.')
     if not revisao.confirmado:
         raise HTTPException(400, 'Confirme que reviu no documento os valores, as fontes e o período.')
-    if set(revisao.decisoes) != {v['id'] for v in a['verificacoes'] if v['estado'] == 'difere'}:
-        raise HTTPException(400, 'Confirme explicitamente cada conta que não coincide antes de gerar a apresentação.')
+    if set(revisao.decisoes) != {d['id'] for d in a['decisoes_exigidas']}:
+        raise HTTPException(400, 'Antes de gerar a apresentação, confirme explicitamente cada conta que não coincide, '
+                                 'cada valor assinalado e os valores esperados que o documento não apresenta.')
 
 
 # ------------------------------------------------------------------ análise escrita

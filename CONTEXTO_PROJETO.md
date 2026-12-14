@@ -1,6 +1,6 @@
 # ContasClaras — contexto para continuar no Codex
 
-Atualizado em 20 de novembro de 2026.
+Atualizado em 20 de dezembro de 2026.
 
 ## Novos formatos de relatórios de execução — 20 de novembro
 
@@ -1055,3 +1055,54 @@ Pedido: a aplicação faz o pretendido, mas a análise era superficial (repetia 
 - Leitura completa (11/12/2026, pedido do utilizador: «se a app não ler e eu tiver de colocar por ela perde-se a essência da app»): depois da secção principal e da complementar, as restantes páginas com conteúdo (200 caracteres ou mais) vão à IA em blocos que cabem num pedido, com a lista dos valores já extraídos; a IA devolve até 8 outros valores relevantes por bloco (grupo «Outros valores do documento»), conferidos no documento como os outros (os que repetem um valor já extraído ou não constam do documento não são usados). Nos documentos de teste: 4 a 8 blocos por documento. CONTASCLARAS_LEITURA_COMPLETA=0 desliga. A revisão mostra as páginas lidas.
 - Dados essenciais e tom da análise (11/12/2026, pedido do utilizador): só os dados essenciais (obrigatorio nas fichas: na execução, receita prevista e cobrada, saldo anterior, dotações e despesa paga; no balanço, ativo, património líquido e passivo totais; no orçamento, receita e despesa totais) dão erro se faltarem ou não se confirmarem. Os complementares que não se confirmam não são usados e ficam num só aviso; as notas da IA juntam-se num só aviso. A análise recebe só as orientações com dados (`requer`), os pontos positivos e de atenção (`tom` nas faixas) e, na despesa, para que serve cada agrupamento (`finalidades`); o tom é construtivo e positivo, sem omitir nem dramatizar os pontos de atenção e sem inventar resultados.
 - Apresentação «para o público» (11/12/2026: «muito básica… a análise deve ser feita da perspetiva de um analista financeiro + funcionário da junta; simples, não básica, mas completa e interessante»). A análise passa a ser escrita por um «analista financeiro e técnico da junta», que interpreta cada número (o que significa para a autarquia e para a população), com título (mensagem principal), 3 a 5 mensagens-chave e um comentário por diapositivo (receita, despesa, execução, saldo, investimento, evolução, conclusão), todos editáveis e com os números conferidos. A apresentação ganha uma parte narrativa: «Em resumo» (números em destaque e mensagens), «De onde vem a receita» (anel: transferências, receitas próprias, outras), «Em que se aplica a despesa» (barras por agrupamento), «Execução do orçamento» (barras face ao tempo decorrido), «Saldo e tesouraria» (saldo anterior + receita − despesa = saldo; disponibilidades, compromissos, obrigações), «Investimento», «Evolução», «Em conclusão»; os quadros passam para «Anexos».
+
+## Correções da revisão, integradas na versão de 11 de dezembro — 20 de dezembro de 2026
+
+A 14 de dezembro, a revisão de `feat/ia-local-generica` (então `bb0ddde`) deu origem às
+correções da branch `fix/conferencia-ia-local` (`0336952`). Entretanto o Gabriel juntou
+7 commits à sua branch. A 20 de dezembro as correções foram aplicadas sobre a versão dele
+(`78ef410`), na branch `fix/conferencia-ia-local-integrada`, adaptadas às suas regras.
+
+- **Conferido não é o mesmo que certo.** Encontrar o número no documento não prova que é o
+  valor pedido. `ancoragem.motivo_confirmar` explica porque a pessoa tem de confirmar: a
+  linha não tem nenhuma palavra distintiva da designação (excluídas palavras comuns como
+  «total») ou o número é só parte de outro maior (345 678,90 dentro de 12 345 678,90).
+  `Localizador.localizar` devolve esse motivo em `confirmar`, ao lado do `antes` do Gabriel.
+  - Dado essencial assinalado: fica «Confirmar no documento» e exige uma decisão explícita.
+  - Dado complementar assinalado: não é usado e entra no alerta «Dados complementares não
+    encontrados», como os outros complementares que não se confirmam (regra do Gabriel).
+- **Valores trocados pela reconciliação.** `reconciliar` escolhe um valor para a conta
+  coincidir, por isso essa conta deixa de o provar. O valor trocado fica com `confirmar` e
+  exige decisão explícita. Exemplo (teste sintético): com a despesa paga trocada pela receita,
+  a reconciliação trocou o saldo de execução, que estava certo, pelo saldo anterior, porque a
+  designação do saldo de execução na ficha é só «saldo». A conta passou a coincidir sem prova.
+- **Decisões antes de exportar.** `documento_ia.decisoes_exigidas`: cada conta que não
+  coincide (como antes) e cada valor assinalado (`valor:<id>`). A exportação exige exatamente
+  estas decisões. Nas notas da apresentação ficam os valores confirmados apesar do aviso.
+  A confirmação dos valores obrigatórios em falta (`valores_em_falta`) foi retirada: na versão
+  do Gabriel, um dado essencial em falta já é uma pendência que bloqueia.
+- **Pedidos cortados em cache.** A resposta cortada (pedido acima do contexto) fica em cache
+  com a marca `cortado`. Quem pede continua a repetir com menos texto. Assim, a revisão, a
+  análise e a apresentação não voltam a enviar ao Ollama o pedido mais demorado só para o
+  descartar. Todos os pedidos (identificação, extração, restantes páginas, análise) verificam
+  a marca.
+- Testes: os testes da leitura completa e dos dados essenciais, que dependem do PDF de Cano,
+  passam a ser ignorados quando ele falta. Testes sintéticos: dado essencial trocado (com a
+  reconciliação), complementar assinalado não usado, dado essencial em falta sem decisão que o
+  dispense, revisão e análise sem reenviar o pedido cortado. O teste da reconciliação (Samora
+  Correia, março de 2024) confirma que o saldo anterior corrigido exige decisão.
+
+Avaliação com o Ollama simulado (ideal e descuidado) nos 17 documentos de teste que o
+simulador lê (Sousel e o Excel não chegam ao fim, igual na versão do Gabriel), 988 valores
+conferidos:
+- relatórios de execução: nenhum valor assinalado; resultado igual ao da versão do Gabriel;
+- orçamentos, só no modo ideal: «Despesa total prevista» assinalada nos 4 orçamentos de
+  Samora Correia, porque o excerto encontrado é «Total das Receitas 1 507 579,88» (o mesmo
+  número, por o orçamento estar equilibrado). Na proposta da CMCB ficam também assinalados os
+  totais da receita e da despesa, porque «TOTAL GERAL 80 998 529 100%» se lê como um só número.
+
+Verificação (macOS): 183 testes backend, todos aprovados exceto 15 ignorados por faltarem os
+PDF de Cano e da Quinta do Conde; 38 testes JavaScript, lint e build.
+Por verificar: os testes com os PDF de Cano e da Quinta do Conde (só no computador do Gabriel),
+o ecrã «Confirmações necessárias» no browser e uma leitura real com o qwen3:14b.
+Para o Gabriel decidir: se a designação do saldo de execução na ficha deve ser mais do que «saldo».

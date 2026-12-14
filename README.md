@@ -111,9 +111,14 @@ Por omissão, cada PDF ou Excel carregado é enviado à IA local (Ollama):
 3. a IA extrai os valores, cada um com página (ou folha) e excerto;
 4. o código procura cada número no documento (a começar pela página indicada pela
    IA) e retira do documento o excerto que se mostra; um número que não consta do
-   documento fica por corrigir. Depois faz as contas e calcula os indicadores (a IA
-   não faz contas);
-5. a pessoa revê, corrige, acrescenta ou retira valores e confirma;
+   documento fica por corrigir. Encontrar o número não prova que é o valor pedido:
+   se a linha não tiver a designação, ou se o número for só parte de outro maior, um
+   dado essencial fica assinalado e um complementar não é usado. Um valor trocado pela
+   aplicação para uma conta coincidir também fica assinalado. Depois faz as contas e
+   calcula os indicadores (a IA não faz contas);
+5. a pessoa revê, corrige, acrescenta ou retira valores e confirma. Um dado essencial em
+   falta tem de ser acrescentado. Antes de gerar a apresentação, a pessoa confirma
+   explicitamente cada valor assinalado e cada conta que não coincide;
 6. a IA escreve uma breve análise só com os valores confirmados (cada número é
    comparado com esses valores) e é gerada a apresentação.
 

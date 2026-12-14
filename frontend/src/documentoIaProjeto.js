@@ -70,7 +70,8 @@ const CAMPOS = ['rotulo', 'valor', 'unidade', 'grupo', 'pagina', 'excerto']
 
 export function linhaDeValor(v) {
   return { id: v.id, rotulo: v.rotulo, valor: v.valor, unidade: v.unidade, grupo: v.grupo, pagina: v.fonte.pagina,
-    excerto: v.fonte.excerto, titulo: v.fonte.titulo, estado: v.estado, erro: v.erro, aviso: v.aviso || null, remover: false, novo: false }
+    excerto: v.fonte.excerto, titulo: v.fonte.titulo, estado: v.estado, erro: v.erro, aviso: v.aviso || null,
+    confirmar: v.confirmar || null, remover: false, novo: false }
 }
 
 export function linhasIniciais(analise) {
@@ -157,12 +158,22 @@ export function analiseParaPedido(texto) {
   return { titulo: texto.titulo.trim(), pontos: texto.pontos.map((p) => p.trim()).filter(Boolean), secoes, numeros_confirmados: texto.numeros_confirmados }
 }
 
+// Confirmações exigidas pelo servidor: contas que não coincidem e valores assinalados.
+export function decisoesExigidas(analise) {
+  return analise.decisoes_exigidas ?? []
+}
+
+const MENSAGENS_DECISAO = {
+  conta: 'Confirme cada conta que não coincide.',
+  valor: 'Confirme no documento cada valor assinalado, ou corrija-o.',
+}
+
 export function pendenciasExportacao({ analise, alteracoes, confirmado, decisoes, texto }) {
   const ps = []
   if (alteracoes) ps.push('Confira as alterações aos valores antes de continuar.')
   ps.push(...analise.pendencias)
-  const exigidas = analise.verificacoes.filter((v) => v.estado === 'difere')
-  if (exigidas.some((v) => !decisoes.includes(v.id))) ps.push('Confirme cada conta que não coincide.')
+  const tipos = new Set(decisoesExigidas(analise).filter((d) => !decisoes.includes(d.id)).map((d) => d.tipo))
+  for (const [tipo, mensagem] of Object.entries(MENSAGENS_DECISAO)) if (tipos.has(tipo)) ps.push(mensagem)
   if (!confirmado) ps.push('Confirme que reviu no documento os valores, as fontes e o período.')
   ps.push(...pendenciasAnalise(texto))
   return ps

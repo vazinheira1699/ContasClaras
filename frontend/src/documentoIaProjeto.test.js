@@ -11,6 +11,7 @@ const analise = {
       fonte: { pagina: 4, titulo: 'Página 4', excerto: 'Despesa' } },
   ],
   verificacoes: [{ id: 'verificacao_1', estado: 'difere' }, { id: 'verificacao_2', estado: 'coincide' }],
+  decisoes_exigidas: [{ id: 'verificacao_1', tipo: 'conta' }],
   pendencias: ['Despesa paga: Não consta.'],
 }
 
@@ -41,6 +42,17 @@ test('pendências da exportação e da análise', () => {
   assert.deepEqual(pendenciasExportacao({ analise: { ...analise, pendencias: [] }, alteracoes: false, confirmado: true, decisoes: ['verificacao_1'], texto: null }), [])
   assert.deepEqual(analiseParaPedido({ titulo: ' T ', pontos: [' a ', ''], secoes: { receita: ' r ' }, numeros_confirmados: true }),
     { titulo: 'T', pontos: ['a'], secoes: { receita: 'r', despesa: '', execucao: '', saldo: '', investimento: '', comparacao: '', conclusao: '' }, numeros_confirmados: true })
+})
+
+test('valores assinalados exigem confirmação antes de exportar', () => {
+  const assinalado = { ...analise.valores[0], confirmar: 'A linha não tem a designação «Receita cobrada».' }
+  const a = { ...analise, pendencias: [], valores: [assinalado],
+    decisoes_exigidas: [{ id: 'verificacao_1', tipo: 'conta' }, { id: 'valor:receita_cobrada', tipo: 'valor' }] }
+  assert.equal(linhasIniciais(a)[0].confirmar, assinalado.confirmar)
+  const pendencias = (decisoes) => pendenciasExportacao({ analise: a, alteracoes: false, confirmado: true, decisoes, texto: null })
+  assert.deepEqual(pendencias(['verificacao_1']), ['Confirme no documento cada valor assinalado, ou corrija-o.'])
+  assert.deepEqual(pendencias(['valor:receita_cobrada']), ['Confirme cada conta que não coincide.'])
+  assert.deepEqual(pendencias(['verificacao_1', 'valor:receita_cobrada']), [])
 })
 
 test('progresso e eventos da leitura', () => {

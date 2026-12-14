@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import EstiloApresentacao from './EstiloApresentacao'
 import { estiloParaPedido } from './estiloApresentacaoProjeto'
 import {
-  MAX_CARACTERES_PONTO, MAX_PONTOS, MAX_TITULO, analiseParaPedido, atualizarLinhas, haAlteracoes, lerDocumentoIA, linhasIniciais,
+  MAX_CARACTERES_PONTO, MAX_PONTOS, MAX_TITULO, analiseParaPedido, atualizarLinhas, decisoesExigidas, haAlteracoes, lerDocumentoIA, linhasIniciais,
   linhasParaRevisao, mensagemProgresso, novaLinha, pendenciasExportacao, textoInicial, unidadeTexto, usoTexto, intervalos, SECOES_ANALISE, MAX_SECAO } from './documentoIaProjeto'
 
 const data = (iso) => iso ? iso.split('-').reverse().join('/') : ''
@@ -124,6 +124,9 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
   const nomesGrupos = Object.fromEntries((analise.grupos_regra || []).map((g) => [g.id, g.rotulo]))
   const grupos = [...new Set(linhas.map((l) => l.grupo))]
   const folhas = analise.formato === 'xlsx'
+  // As contas que não coincidem são confirmadas junto das contas; as restantes confirmações ficam juntas.
+  const confirmacoes = decisoesExigidas(analise).filter((d) => d.tipo !== 'conta')
+  const decidir = (idDecisao, sim) => setDecisoes((d) => sim ? [...d, idDecisao] : d.filter((x) => x !== idDecisao))
 
   return <section id="revisao" className="documento-ia">
     <p className="sobretitulo">02 / REVISÃO DOS VALORES</p>
@@ -149,13 +152,22 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
         <td><input aria-label={`Montante de ${l.rotulo || l.id}`} className="montante-ia" value={l.valor} disabled={bloqueado || l.remover} onChange={(e) => editar(l.id, { valor: e.target.value })} />{unidadeTexto(l.unidade)}</td>
         <td><input aria-label={`Página de ${l.rotulo || l.id}`} type="number" min="1" className="pagina-ia" value={l.pagina} disabled={bloqueado || l.remover} onChange={(e) => editar(l.id, { pagina: e.target.value })} /></td>
         <td><textarea aria-label={`Excerto de ${l.rotulo || l.id}`} rows={3} value={l.excerto} disabled={bloqueado || l.remover} onChange={(e) => editar(l.id, { excerto: e.target.value })} /></td>
-        <td>{l.remover ? 'Retirado' : l.estado === 'conferido' ? <>✓ Conferido{l.aviso && <span className="aviso-ia">{l.aviso}</span>}</> : l.estado === 'novo' ? 'Por conferir' : <span className="estado-erro">{l.erro}</span>}</td>
+        <td>{l.remover ? 'Retirado' : l.estado === 'conferido' ? <>{l.confirmar ? '⚠ Confirmar no documento' : '✓ Conferido'}{l.confirmar && <span className="aviso-ia">{l.confirmar}</span>}{l.aviso && <span className="aviso-ia">{l.aviso}</span>}</> : l.estado === 'novo' ? 'Por conferir' : <span className="estado-erro">{l.erro}</span>}</td>
         <td><input type="checkbox" aria-label={`Retirar ${l.rotulo || l.id}`} checked={l.remover} disabled={bloqueado} onChange={(e) => editar(l.id, { remover: e.target.checked })} /></td>
       </tr>)}</tbody>
     </table></div>)}
     <button type="button" disabled={bloqueado} onClick={() => setLinhas((ls) => [...ls, novaLinha(ls, analise.paginas_lidas[0]?.pagina || 1)])}>Acrescentar valor</button>
     {alteracoes && <button type="button" disabled={bloqueado} onClick={conferir}>{ocupado === 'conferir' ? 'A conferir…' : 'Conferir alterações na fonte'}</button>}
     {alteracoes && <p role="status">Cada valor corrigido ou acrescentado é procurado no documento, a começar pela {folhas ? 'folha' : 'página'} indicada; o excerto passa a ser o do documento.</p>}
+
+    {confirmacoes.length > 0 && <fieldset id="confirmacoes-ia" className="contas-ia"><legend>Confirmações necessárias</legend>
+      <p>Encontrar um número no documento não prova que é o valor pedido. Corrija os valores assinalados ou confirme-os no documento.</p>
+      {confirmacoes.map((d) => <div key={d.id} className="conta-ia">
+        <p><strong>{d.titulo}</strong>{d.motivo && <span className="aviso-ia">{d.motivo}</span>}</p>
+        <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado || alteracoes} checked={decisoes.includes(d.id)}
+          onChange={(e) => decidir(d.id, e.target.checked)} />{d.texto}</label>
+      </div>)}
+    </fieldset>}
 
     {analise.indicadores.length > 0 && <div className="indicadores-ia"><h3>Indicadores calculados pela aplicação</h3>
       <ul>{analise.indicadores.map((i) => <li key={i.id} title={i.explicacao || undefined}><span>{i.rotulo}</span><strong>{i.valor}{unidadeTexto(i.unidade)}</strong>{i.leitura && <small className="leitura-ia">{i.leitura}</small>}</li>)}</ul></div>}
