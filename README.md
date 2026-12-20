@@ -10,8 +10,6 @@ O leitor XLSX não executa fórmulas, macros ou ligações externas.
 
 ## Obter o projeto
 
-O repositório é privado: convide o colega como colaborador e peça-lhe que aceite
-o convite com a própria conta GitHub.
 Na pasta onde pretende guardar o projeto:
 
 ```sh
