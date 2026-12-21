@@ -55,6 +55,11 @@ test('valores assinalados exigem confirmação antes de exportar', () => {
   assert.deepEqual(pendencias(['verificacao_1', 'valor:receita_cobrada']), [])
 })
 
+test('aviso de análise cortada chega ao ecrã', () => {
+  assert.equal(textoInicial({ titulo: 'T', pontos: ['a'], aviso: 'Texto cortado.' }).aviso, 'Texto cortado.')
+  assert.equal(textoInicial({ titulo: 'T', pontos: ['a'] }).aviso, null)
+})
+
 test('progresso e eventos da leitura', () => {
   assert.match(mensagemProgresso({ fase: 'inspecao', pagina: 2, total: 9 }), /página 2 de 9/)
   assert.equal(mensagemProgresso({ fase: 'extracao', mensagem: 'A extrair' }), 'A extrair')

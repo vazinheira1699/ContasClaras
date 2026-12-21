@@ -1,6 +1,6 @@
 # ContasClaras — contexto para continuar no Codex
 
-Atualizado em 20 de dezembro de 2026.
+Atualizado em 21 de dezembro de 2026.
 
 ## Novos formatos de relatórios de execução — 20 de novembro
 
@@ -1084,8 +1084,10 @@ correções da branch `fix/conferencia-ia-local` (`0336952`). Entretanto o Gabri
 - **Pedidos cortados em cache.** A resposta cortada (pedido acima do contexto) fica em cache
   com a marca `cortado`. Quem pede continua a repetir com menos texto. Assim, a revisão, a
   análise e a apresentação não voltam a enviar ao Ollama o pedido mais demorado só para o
-  descartar. Todos os pedidos (identificação, extração, restantes páginas, análise) verificam
-  a marca.
+  descartar. A identificação, a extração, as restantes páginas e a análise com raciocínio
+  verificam a marca. O último pedido da análise (sem raciocínio) não a verificava: desde
+  21 de dezembro, se for cortado, o texto aparece com um aviso e não fica em cache
+  (`pedir_json(..., guardar_cortado=False)`), para se poder pedir de novo.
 - Testes: os testes da leitura completa e dos dados essenciais, que dependem do PDF de Cano,
   passam a ser ignorados quando ele falta. Testes sintéticos: dado essencial trocado (com a
   reconciliação), complementar assinalado não usado, dado essencial em falta sem decisão que o
@@ -1097,12 +1099,12 @@ simulador lê (Sousel e o Excel não chegam ao fim, igual na versão do Gabriel)
 conferidos:
 - relatórios de execução: nenhum valor assinalado; resultado igual ao da versão do Gabriel;
 - orçamentos, só no modo ideal: «Despesa total prevista» assinalada nos 4 orçamentos de
-  Samora Correia, porque o excerto encontrado é «Total das Receitas 1 507 579,88» (o mesmo
-  número, por o orçamento estar equilibrado). Na proposta da CMCB ficam também assinalados os
+  freguesias (3 de Samora Correia e 1 da Quinta do Conde), porque o excerto encontrado é a
+  linha «Total das Receitas» (o mesmo número, por o orçamento estar equilibrado). Na proposta da CMCB ficam também assinalados os
   totais da receita e da despesa, porque «TOTAL GERAL 80 998 529 100%» se lê como um só número.
 
-Verificação (macOS): 183 testes backend, todos aprovados exceto 15 ignorados por faltarem os
-PDF de Cano e da Quinta do Conde; 38 testes JavaScript, lint e build.
+Verificação (macOS): 184 testes backend, todos aprovados exceto 15 ignorados por faltarem os
+PDF de Cano e da Quinta do Conde; 39 testes JavaScript, lint e build.
 Por verificar: os testes com os PDF de Cano e da Quinta do Conde (só no computador do Gabriel),
 o ecrã «Confirmações necessárias» no browser e uma leitura real com o qwen3:14b.
 Para o Gabriel decidir: se a designação do saldo de execução na ficha deve ser mais do que «saldo».

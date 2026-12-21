@@ -628,6 +628,33 @@ class TestPedidoCortadoEmCache(Base):
         self.assertEqual(extracoes(), 3)  # nem a revisão nem a análise voltam a enviar o pedido cortado
         self.assertEqual(len(os.listdir(self.cache.name)), len(simulado.pedidos))  # cada pedido enviado uma só vez, o cortado incluído
 
+    def test_analise_cortada_avisa_e_nao_fica_em_cache(self):
+        conteudo = pdf_sintetico(LINHAS_EXECUCAO)
+        self.sim.generico = {'execucao.pdf': respostas_execucao(('987.654,32', 'Despesa paga 987.654,32'))}
+        a = self.ler('execucao.pdf', conteudo)[-1]['analise']
+        simulado, cortar, escritas = self.sim, [True], []
+
+        def enviar(pedido):
+            resposta = simulado(pedido)
+            if 'FACTOS' in pedido['messages'][-1]['content']:
+                escritas.append(pedido)
+                if cortar[0]:
+                    resposta['prompt_eval_count'] = pedido['options']['num_ctx']
+            return resposta
+
+        def analise():
+            r = self.c.post('/documento-ia/analise', files=self.ficheiro('execucao.pdf', conteudo),
+                            data={'revisao': json.dumps(self.revisao(a, assinatura=a['assinatura']))})
+            self.assertEqual(r.status_code, 200, r.text[:300])
+            return r.json()
+        with patch.object(ia_local, '_enviar', enviar), patch.dict(os.environ, {'CONTASCLARAS_OLLAMA_PENSAR': '0'}):
+            self.assertIn('excedeu o contexto', analise()['aviso'])
+            cortar[0] = False
+            self.assertIsNone(analise()['aviso'])  # pedida de novo: a cortada não ficou em cache
+            self.assertEqual(len(escritas), 2)
+            self.assertIsNone(analise()['aviso'])
+            self.assertEqual(len(escritas), 2)  # a completa ficou em cache
+
 
 if __name__ == '__main__':
     unittest.main()

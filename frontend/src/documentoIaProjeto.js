@@ -137,7 +137,7 @@ export const MAX_SECAO = 600
 
 export function textoInicial(resposta) {
   return { titulo: resposta.titulo, pontos: [...resposta.pontos], secoes: { ...(resposta.secoes ?? {}) }, comparacoes: resposta.comparacoes ?? [],
-    numeros_nao_conferidos: resposta.numeros_nao_conferidos ?? [],
+    numeros_nao_conferidos: resposta.numeros_nao_conferidos ?? [], aviso: resposta.aviso ?? null,
     numeros_confirmados: false, editado: false, uso: resposta.uso ?? null }
 }
 

@@ -1191,6 +1191,10 @@ def numeros_nao_conferidos(texto, f):
     return list(dict.fromkeys(falta))
 
 
+AVISO_ANALISE_CORTADA = ('O pedido da análise excedeu o contexto da IA local: o texto pode não seguir todas as instruções ou deixar valores de fora. '
+                         'Reveja-o com atenção, peça-o de novo ou aumente CONTASCLARAS_OLLAMA_CONTEXTO em backend/.env.')
+
+
 def escrever_analise(a, regra):
     if not a['preparado']:
         raise HTTPException(422, 'Resolva primeiro as pendências. A análise só é escrita a partir de valores conferidos.')
@@ -1218,11 +1222,13 @@ def escrever_analise(a, regra):
     if texto is None:
         texto, uso = ia_local.pedir_json('analise', VERSAO, {'options': {'temperature': 0, 'num_ctx': ia_local.contexto(),
                                                                         'num_predict': SAIDA_ANALISE},
-                                                            'messages': mensagens}, AnaliseTexto)
+                                                            'messages': mensagens}, AnaliseTexto, guardar_cortado=False)
     pontos = [p.strip() for p in texto.pontos if p.strip()][:MAX_PONTOS]
     r = {'titulo': texto.titulo.strip()[:MAX_TITULO], 'pontos': [p[:MAX_CARACTERES_PONTO] for p in pontos],
          'secoes': {k: getattr(texto.secoes, k).strip()[:MAX_SECAO] for k in SECOES_ANALISE}}
     r['numeros_nao_conferidos'] = numeros_nao_conferidos(' '.join([r['titulo'], *r['pontos'], *r['secoes'].values()]), f)
+    # Último pedido possível: se foi cortado, o texto mostra-se com aviso e não fica em cache (não há outro para o substituir).
+    r['aviso'] = AVISO_ANALISE_CORTADA if cortado(uso) else None
     r['uso'] = {k: uso.get(k) for k in ('modelo', 'segundos', 'tokens_entrada', 'tokens_saida', 'pensou')}
     r['comparacoes'] = f.get('comparacao_com_relatorios_anteriores', [])
     return r

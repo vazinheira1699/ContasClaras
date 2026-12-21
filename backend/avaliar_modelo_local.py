@@ -112,10 +112,10 @@ def registar_chamadas():
     """Guarda cada pedido ao Ollama (operação, tokens, tempo e resposta) para o detalhe da avaliação."""
     original = ia_local.pedir_json
 
-    def pedir_json(operacao, versao, pedido, modelo_saida, pensar=False):
+    def pedir_json(operacao, versao, pedido, modelo_saida, pensar=False, guardar_cortado=True):
         inicio = time.monotonic()
         try:
-            objeto, uso = original(operacao, versao, pedido, modelo_saida, pensar)
+            objeto, uso = original(operacao, versao, pedido, modelo_saida, pensar, guardar_cortado)
         except HTTPException as e:
             chamadas.append({'operacao': operacao, 'erro': e.detail, 'segundos': round(time.monotonic() - inicio, 1),
                              'caracteres_pedido': sum(len(m['content']) for m in pedido['messages'])})

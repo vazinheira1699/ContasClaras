@@ -201,6 +201,7 @@ export default function DocumentoIA({ ficheiro, estilo, setEstilo, setOcupadoApp
             <textarea rows={3} maxLength={MAX_SECAO} disabled={bloqueado} value={texto.secoes?.[k] ?? ''}
               onChange={(e) => editarTexto({ secoes: { ...texto.secoes, [k]: e.target.value } })} /></label>)}</div>
           {texto.comparacoes?.length > 0 && <p className="custo-ia">Comparado com leituras guardadas neste computador: {texto.comparacoes.map((c) => `${c.comparacao} (${c.data})`).join('; ')}.</p>}
+          {texto.aviso && <p className="aviso" role="alert">{texto.aviso}</p>}
           {texto.numeros_nao_conferidos.length > 0 && <p className="aviso" role="alert">Números que não constam dos valores confirmados: <strong>{texto.numeros_nao_conferidos.join(', ')}</strong>. Corrija o texto ou confirme que os verificou no documento.</p>}
           {(texto.numeros_nao_conferidos.length > 0 || texto.editado) && <label className="confirmacao-execucao"><input type="checkbox" disabled={bloqueado} checked={texto.numeros_confirmados}
             onChange={(e) => setTexto((t) => ({ ...t, numeros_confirmados: e.target.checked }))} />Confirmo que verifiquei no documento os números do texto que não constam dos valores confirmados.</label>}

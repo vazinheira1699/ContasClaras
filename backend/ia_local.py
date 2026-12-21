@@ -112,11 +112,12 @@ def _enviar(pedido):
         return r.json()
 
 
-def pedir_json(operacao, versao, pedido, modelo_saida, pensar=False):
+def pedir_json(operacao, versao, pedido, modelo_saida, pensar=False, guardar_cortado=True):
     """Envia um pedido ao Ollama e devolve (objeto validado, uso).
 
     O modelo e o esquema de resposta são sempre os configurados; a resposta fica
     em cache pela combinação de operação, versão, modelo, mensagens e esquema.
+    guardar_cortado=False: uma resposta cortada não fica em cache nem é lida dela (para quem a usa mesmo assim).
     Falhas de ligação, tempo ou formato dão HTTPException com texto para a pessoa.
     """
     m = modelo()
@@ -127,7 +128,8 @@ def pedir_json(operacao, versao, pedido, modelo_saida, pensar=False):
         if ficheiro.exists():
             try:
                 guardado = json.loads(ficheiro.read_text(encoding='utf-8'))
-                return modelo_saida.model_validate_json(guardado['conteudo']), {**guardado['uso'], 'nova': False}
+                if guardar_cortado or not guardado['uso'].get('cortado'):
+                    return modelo_saida.model_validate_json(guardado['conteudo']), {**guardado['uso'], 'nova': False}
             except (ValueError, KeyError, ValidationError):
                 pass  # cache antiga ou corrompida: pedir de novo
         try:
@@ -160,6 +162,8 @@ def pedir_json(operacao, versao, pedido, modelo_saida, pensar=False):
         # documento e, sem cache, repetiriam a cada passo este pedido (o mais demorado) só para o descartar.
         e, c, s = uso['tokens_entrada'], uso['contexto'], uso['limite_saida']
         uso['cortado'] = bool(e and c and s) and (e + s > c or abs(e - (c // 2 + 2)) <= 2)
+        if uso['cortado'] and not guardar_cortado:
+            return objeto, {**uso, 'nova': True}
         try:
             ficheiro.parent.mkdir(parents=True, exist_ok=True)
             temporario = ficheiro.with_suffix('.tmp')
